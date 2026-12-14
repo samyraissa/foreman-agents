@@ -4,6 +4,7 @@ import { useSize } from '../useSize.ts';
 import { FloorSlide } from './FloorSlide.tsx';
 import { flat } from './office/flat.ts';
 import { iso } from './office/iso.ts';
+import { SquadBoard } from './office/SquadBoard.tsx';
 import { keepFloorMems, OfficeFloor } from './OfficeFloor.tsx';
 import type { ViewProps } from './view-props.ts';
 
@@ -20,6 +21,7 @@ export function PixelView({ sessions, floor, numbers, style, ctxWindow, isoZoom,
         <OfficeFloor s={s} plate={t('floor.badge', { n: numbers[s.sid] ?? '' })} collapse={collapsing.has(s.sid)} renderer={renderer} ctxWindow={ctxWindow} avail={size} selected={selected} onSelect={onSelect}
           zoom={isoZoom} onAuto={s.sid === floor.sid ? onIsoAuto : undefined} />
       } />
+      {floor.team && <SquadBoard key={floor.sid} team={floor.team} />}
     </div>
   );
 }

@@ -10,10 +10,12 @@ import { StreamableHTTPClientTransport } from '@modelcontextprotocol/sdk/client/
 import { InMemoryTransport } from '@modelcontextprotocol/sdk/inMemory.js';
 import { runTeam, type TeamTurn } from '../src/team/run.ts';
 import { memberServer } from '../src/team/mcp.ts';
+import { RoomMemory } from '../src/team/memory.ts';
 import { applyTeamUpdate } from '../src/team/state.ts';
 import { TeamWorkspace } from '../src/team/workspace.ts';
 import { createEngine } from '../src/engine.ts';
 import { toSnapshot } from '../src/view.ts';
+import { dialogueLines } from '../web/src/logic/dialogue.ts';
 import type { TeamUpdate } from '../shared/team.ts';
 
 async function connect(turn: TeamTurn) {
@@ -31,6 +33,55 @@ async function call(client: Client, name: string, args: Record<string, unknown> 
   const content = result.content as { type: string; text: string }[];
   return JSON.parse(content[0].text);
 }
+
+async function denied(client: Client, name: string, args: Record<string, unknown>, reason: RegExp) {
+  const result = await client.callTool({ name, arguments: args });
+  assert.equal(result.isError, true, JSON.stringify(result));
+  assert.match(JSON.stringify(result.content), reason);
+}
+
+test('the squad plans with a peer before starting dependent, verifiable work', { timeout: 10000 }, async t => {
+  const spoolDir = mkdtempSync(join(tmpdir(), 'fv-team-plan-'));
+  t.after(() => rmSync(spoolDir, { recursive: true, force: true }));
+  const result = await runTeam({
+    squad: true, cwd: spoolDir, spoolDir, goal: 'Speed up checkout', members: ['codex', 'opencode'], maxTurns: 2,
+    async run(turn) {
+      const client = await connect(turn);
+      try {
+        if (turn.member === 'opencode') {
+          const { requests } = await call(client, 'status');
+          await denied(client, 'plan_publish', { approach: 'Profile checkout', success: 'Under 200 ms' }, /coordinator/i);
+          await call(client, 'request_finish', { id: requests[0].id, result: 'Measure checkout before adding a cache.' });
+        } else {
+          const taskInput = { title: 'Profile checkout', acceptance: 'Record baseline p95' };
+          await denied(client, 'task_create', taskInput, /publish.*plan/i);
+          await denied(client, 'request_create', { kind: 'delegate', brief: 'Change the checkout', files: ['checkout.ts'] }, /publish.*plan/i);
+          const idea = await call(client, 'request_create', { kind: 'brainstorm', brief: 'Compare profiling and caching.' });
+          await call(client, 'request_wait', { id: idea.id, timeout_ms: 2000 });
+          const draft = { approach: 'Profile and optimize the measured bottleneck', success: 'Checkout p95 under 200 ms', brainstorm_ids: [idea.id] };
+          assert.deepEqual(await call(client, 'plan_publish', draft), await call(client, 'plan_publish', draft));
+          const first = await call(client, 'task_create', taskInput);
+          const second = await call(client, 'task_create', { title: 'Verify checkout speed', acceptance: 'Compare both p95 measurements', after: [first.id] });
+          await denied(client, 'task_create', { ...taskInput, title: 'PROFILE CHECKOUT' }, /already exists/i);
+          await denied(client, 'task_claim', { id: second.id }, /dependenc/i);
+          await call(client, 'task_claim', { id: first.id });
+          await denied(client, 'task_finish', { id: first.id, result: 'Measured' }, /verification/i);
+          await call(client, 'task_finish', { id: first.id, result: 'Measured baseline', verification: 'p95 was 240 ms' });
+          await call(client, 'task_claim', { id: second.id });
+          await call(client, 'task_finish', { id: second.id, result: 'Compared checkout', verification: 'p95 fell from 240 to 180 ms' });
+        }
+        return { output: '', session: undefined };
+      } finally { await client.close(); }
+    },
+  });
+  assert.equal(result.ok, true, JSON.stringify(result));
+  const engine = createEngine({ spoolDir, stateDir: spoolDir });
+  engine.scan(Date.now());
+  const team = toSnapshot(engine.state, Date.now()).sessions[0].team!;
+  assert.equal(team.squad?.coordinator, 'codex');
+  assert.equal(team.squad?.plan?.success, 'Checkout p95 under 200 ms');
+  assert.equal(team.tasks[1].verification, 'p95 fell from 240 to 180 ms');
+});
 
 test('room memory survives a new run and is shared with another harness only in the same project', { timeout: 10_000 }, async t => {
   const spoolDir = mkdtempSync(join(tmpdir(), 'fv-room-memory-'));
@@ -572,4 +623,323 @@ test('an attached conversational lead dispatches workers while its own native tu
     const worker = result.members.find(member => member.id === 'opencode');
     assert.equal(worker?.status, 'done', worker?.output);
   }
+});
+
+test('squad cohesion enforces sequenced file edits, safe task cancellation, plan revisions, and war room guards', () => {
+  const view = applyTeamUpdate(undefined, {
+    kind: 'start', goal: 'Refactor cache cleanly', members: ['codex', 'opencode', 'claude'], coordinator: 'codex',
+  }, true)!;
+  const record = (event: TeamUpdate) => { applyTeamUpdate(view, event, true); };
+  const ws = new TeamWorkspace(view, record, () => {});
+
+  // Automatic brainstorm routing distributes across distinct teammates.
+  const firstIdea = ws.requests.open('codex', { kind: 'brainstorm', brief: 'Idea A', files: [] });
+  const secondIdea = ws.requests.open('codex', { kind: 'brainstorm', brief: 'Idea B', files: [] });
+  assert.notEqual(firstIdea.to, secondIdea.to);
+  ws.requests.start([firstIdea, secondIdea]);
+  ws.requests.finish(firstIdea.to, firstIdea.id, 'completed', 'Use bounded LRU');
+  ws.requests.finish(secondIdea.to, secondIdea.id, 'completed', 'Measure hit rate first');
+
+  const v1 = ws.publishPlan('codex', {
+    approach: 'Measure then introduce bounded LRU',
+    success: 'Hit rate > 90% and p95 < 50 ms',
+    brainstorm_ids: [firstIdea.id, secondIdea.id],
+    risks: 'Avoid memory growth under bursty keys',
+  });
+  assert.equal(v1.revision, 1);
+  assert.throws(() => ws.publishPlan('codex', {
+    approach: 'Silent change', success: 'p95 < 50 ms', brainstorm_ids: [],
+  }), /revision_reason/);
+  const v2 = ws.publishPlan('codex', {
+    approach: 'Measure then add two-tier LRU',
+    success: 'Hit rate > 90% and p95 < 40 ms',
+    brainstorm_ids: [firstIdea.id],
+    revision_reason: 'Tighter latency budget',
+  });
+  assert.equal(v2.revision, 2);
+
+  // Cohesive tasks: overlapping files require merging or sequencing via after.
+  const t1 = ws.create('Implement bounded LRU', ['src/cache.ts'], 'Unit tests pass');
+  assert.throws(() => ws.create('Add metrics to cache', ['src/cache.ts'], 'Metrics exported'), /cohesive task or sequenced/);
+  const t2 = ws.create('Add metrics to cache', ['src/cache.ts'], 'Metrics exported', [t1.id]);
+  const t3 = ws.create('Benchmark cache', ['src/cache.ts'], 'p95 < 40 ms', [t2.id]);
+  assert.equal(t3.after?.[0], t2.id);
+
+  // Safe task cancellation respects coordinator ownership and DAG integrity.
+  assert.throws(() => ws.cancel('opencode', t3.id, 'Not needed'), /coordinator/);
+  assert.throws(() => ws.cancel('codex', t2.id, 'Drop middle step'), /dependent tasks/);
+  const cancelled3 = ws.cancel('codex', t3.id, 'Covered by integration benchmark');
+  assert.equal(cancelled3.status, 'cancelled');
+  assert.deepEqual(ws.cancel('codex', t3.id, 'Covered by integration benchmark'), cancelled3);
+  assert.throws(() => ws.create('Follow up', [], 'Check', [t3.id]), /cancelled task/);
+  // Recreating a clean task with a previously cancelled title is allowed.
+  const replacement = ws.create('Benchmark cache', ['bench/cache.ts'], 'Compare baseline vs LRU');
+  assert.equal(replacement.status, 'open');
+
+  // War room pauses new task creation/claims and write delegations until resolved.
+  const room = ws.openWarRoom('opencode', {
+    topic: 'LRU evicts hot entries under scan workload',
+    reason: 'incident',
+    context: 'Benchmark shows hit rate drops to 40% during sequential scan.',
+    files: ['src/cache.ts'],
+    task_ids: [t1.id],
+  });
+  assert.throws(() => ws.openWarRoom('claude', {
+    topic: 'Another room', reason: 'decision', context: 'Duplicate', files: [], task_ids: [],
+  }), /already open/);
+  assert.throws(() => ws.create('Blocked task', [], 'Check'), /active war room/);
+  assert.throws(() => ws.claim('codex', t1.id), /active war room/);
+  assert.throws(() => ws.requests.open('codex', { kind: 'delegate', brief: 'Edit cache', files: ['src/cache.ts'] }), /active war room/);
+
+  const noted = ws.noteWarRoom('claude', { stance: 'Prefer SLRU', proposal: 'Separate probation and protected segments.' });
+  assert.equal(noted.notes.length, 2);
+  assert.equal(ws.noteWarRoom('claude', { stance: 'Prefer SLRU', proposal: 'Separate probation and protected segments.' }).notes.length, 2);
+  assert.throws(() => ws.resolveWarRoom('opencode', { decision: 'Switch to SLRU' }), /coordinator/);
+
+  const resolved = ws.resolveWarRoom('codex', {
+    decision: 'Switch to two-segment SLRU to resist scan pollution',
+    plan_approach: 'Implement scan-resistant SLRU cache',
+  });
+  assert.equal(resolved.war_room.status, 'resolved');
+  assert.equal(resolved.plan?.revision, 3);
+  assert.equal(resolved.plan?.war_room_id, room.id);
+
+  // Dialogue projects war room open, note, and resolve speech bubbles cleanly.
+  const warLines = dialogueLines(view).filter(line => line.key.startsWith('war_room:'));
+  assert.deepEqual(warLines.map(line => line.from), ['opencode', 'claude', 'codex']);
+  assert.match(warLines[0].text, /War room:/);
+  assert.match(warLines[1].text, /Prefer SLRU/);
+  assert.match(warLines[2].text, /two-segment SLRU/);
+
+  // Work resumes cleanly once the war room is resolved.
+  assert.equal(ws.claim('codex', t1.id).owner, 'codex');
+  ws.finish('codex', t1.id, 'Implemented SLRU', 'Hit rate 94% on scan benchmark');
+  assert.throws(() => ws.cancel('codex', t1.id, 'Too late'), /Completed tasks/);
+});
+
+test('squad escalates a blocker to a war room, gathers peer input automatically, revises the plan, and archives it', { timeout: 10_000 }, async t => {
+  const spoolDir = mkdtempSync(join(tmpdir(), 'fv-team-warroom-'));
+  t.after(() => rmSync(spoolDir, { recursive: true, force: true }));
+  let taskId = '';
+  const result = await runTeam({
+    squad: true, cwd: spoolDir, spoolDir, goal: 'Eliminate checkout cache thrashing',
+    members: ['codex', 'opencode', 'claude'], maxTurns: 3, signal: t.signal,
+    async run(turn) {
+      const client = await connect(turn);
+      try {
+        const status = await call(client, 'status');
+        const activeRoom = status.squad?.war_rooms?.find((room: { status: string }) => room.status === 'open');
+        if (turn.member === 'codex') {
+          if (!status.squad?.plan) {
+            const b1 = await call(client, 'request_create', { kind: 'brainstorm', brief: 'Propose cache policy' });
+            const b2 = await call(client, 'request_create', { kind: 'brainstorm', brief: 'Propose cache policy independently' });
+            assert.notEqual(b1.to, b2.to, 'automatic brainstorm routing must pick distinct teammates');
+            await call(client, 'request_wait', { id: b1.id, timeout_ms: 2000 });
+            await call(client, 'request_wait', { id: b2.id, timeout_ms: 2000 });
+            await call(client, 'plan_publish', {
+              approach: 'Add bounded LRU cache to checkout',
+              success: 'Checkout p95 under 120 ms with >90% hit rate',
+              brainstorm_ids: [b1.id, b2.id],
+              risks: 'Watch out for scan workloads',
+            });
+            const task = await call(client, 'task_create', {
+              title: 'Implement cache policy', files: ['src/cache.ts'], acceptance: 'All cache and scan tests pass',
+            });
+            taskId = task.id;
+            const obsolete = await call(client, 'task_create', {
+              title: 'Legacy warm-up script', files: ['scripts/warmup.ts'], acceptance: 'Script runs',
+            });
+            await call(client, 'task_cancel', { id: obsolete.id, reason: 'Superseded by bounded cache policy' });
+            await call(client, 'send', { to: 'opencode', text: `Please claim ${task.id} and implement the cache.` });
+          } else if (activeRoom) {
+            assert.equal(activeRoom.notes.length, 2, 'coordinator should wake after peer contributed to war room');
+            assert.match(turn.prompt, /war_room_resolve/);
+            const resolved = await call(client, 'war_room_resolve', {
+              decision: 'Adopt SLRU with 20% probation segment',
+              plan_approach: 'Implement scan-resistant SLRU cache in checkout',
+            });
+            assert.equal(resolved.plan.revision, 2);
+            await call(client, 'task_claim', { id: taskId });
+            await call(client, 'task_finish', {
+              id: taskId, result: 'Implemented SLRU cache', verification: 'p95 dropped 210 ms -> 95 ms, scan hit rate 93%',
+            });
+          }
+        } else if (turn.member === 'opencode') {
+          const pending = status.requests.find((request: { to: string; status: string }) => request.to === 'opencode' && request.status === 'running');
+          if (pending) {
+            await call(client, 'request_finish', { id: pending.id, result: 'Start with LRU and benchmark scan workloads' });
+          } else if (status.messages.length) {
+            await call(client, 'ack', { through: status.next });
+            await call(client, 'war_room_open', {
+              topic: 'LRU hit rate collapses during batch scan',
+              reason: 'incident',
+              context: 'Observed 38% hit rate under batch scan fixture; plain LRU is insufficient.',
+              files: ['src/cache.ts'],
+              task_ids: [taskId],
+            });
+          }
+        } else if (turn.member === 'claude') {
+          const pending = status.requests.find((request: { to: string; status: string }) => request.to === 'claude' && request.status === 'running');
+          if (pending) {
+            await call(client, 'request_finish', { id: pending.id, result: 'Consider SLRU if scan pollution occurs' });
+          } else if (activeRoom) {
+            assert.match(turn.prompt, /war_room_note/);
+            await denied(client, 'war_room_resolve', { decision: 'Cannot resolve as peer' }, /coordinator/i);
+            await call(client, 'war_room_note', {
+              stance: 'Adopt SLRU',
+              proposal: 'Use 20% probation + 80% protected segments so batch scans never evict hot keys.',
+            });
+          }
+        }
+        return { session: turn.member, output: 'Done' };
+      } finally {
+        await client.close();
+      }
+    },
+  });
+  assert.equal(result.ok, true, JSON.stringify(result));
+  assert.equal(result.openWarRoom, false);
+  const engine = createEngine({ spoolDir, stateDir: spoolDir });
+  engine.scan(Date.now());
+  const team = toSnapshot(engine.state, Date.now()).sessions[0].team!;
+  assert.equal(team.squad?.plan?.revision, 2);
+  assert.equal(team.squad?.war_rooms?.[0].status, 'resolved');
+  assert.equal(team.tasks.find(task => task.title === 'Legacy warm-up script')?.status, 'cancelled');
+  const memory = new RoomMemory(spoolDir, spoolDir);
+  try {
+    const warRooms = memory.search({ kind: 'war_room', file: 'src/cache.ts' });
+    assert.equal(warRooms.items.length, 1);
+    assert.match(warRooms.items[0].summary, /SLRU/);
+    const plans = memory.search({ kind: 'plan' });
+    assert.equal(plans.items.length, 2, 'both initial and revised plans should be archived');
+  } finally {
+    memory.close();
+  }
+});
+
+test('an unresolved war room terminates cleanly without looping and reports openWarRoom', { timeout: 10_000 }, async t => {
+  const spoolDir = mkdtempSync(join(tmpdir(), 'fv-team-open-warroom-'));
+  t.after(() => rmSync(spoolDir, { recursive: true, force: true }));
+  const result = await runTeam({
+    squad: true, cwd: spoolDir, spoolDir, goal: 'Resolve schema conflict',
+    members: ['codex', 'opencode'], maxTurns: 4, signal: t.signal,
+    async run(turn) {
+      const client = await connect(turn);
+      try {
+        const status = await call(client, 'status');
+        if (turn.member === 'codex' && !status.squad?.plan) {
+          await call(client, 'plan_publish', { approach: 'Draft schema', success: 'Migrations pass' });
+          await call(client, 'war_room_open', {
+            topic: 'Incompatible column type',
+            reason: 'conflict',
+            context: 'Existing data contains non-UUID IDs.',
+            files: ['src/schema.ts'],
+          });
+        } else if (turn.member === 'opencode') {
+          await call(client, 'war_room_note', { stance: 'Keep text IDs', proposal: 'Avoid lossy migration.' });
+        }
+        return { session: turn.member, output: 'Done' };
+      } finally {
+        await client.close();
+      }
+    },
+  });
+  assert.equal(result.ok, false);
+  assert.equal(result.openWarRoom, true);
+  assert.equal(result.members.find(member => member.id === 'codex')?.turns, 2);
+  assert.equal(result.members.find(member => member.id === 'opencode')?.turns, 1);
+});
+
+test('live Kanban updates, interference radar, and team consensus align peers and wake the coordinator on concerns', { timeout: 10_000 }, async t => {
+  const spoolDir = mkdtempSync(join(tmpdir(), 'fv-team-consensus-'));
+  t.after(() => rmSync(spoolDir, { recursive: true, force: true }));
+  let firstTaskId = '';
+  let secondTaskId = '';
+  let thirdTaskId = '';
+  let concernAddressed = false;
+  const result = await runTeam({
+    squad: true, cwd: spoolDir, spoolDir, goal: 'Align cache & metrics tasks cleanly',
+    members: ['codex', 'opencode', 'claude'], maxTurns: 4, signal: t.signal,
+    async run(turn) {
+      const client = await connect(turn);
+      try {
+        const status = await call(client, 'status');
+        if (turn.member === 'codex') {
+          if (!status.squad?.plan) {
+            await call(client, 'plan_publish', {
+              approach: 'Add cache layer and metrics hooks in src/cache',
+              success: 'Both cache and metrics tests pass with zero interference',
+            });
+            const t1 = await call(client, 'task_create', {
+              title: 'Build SLRU store', files: ['src/cache/store.ts'], acceptance: 'Store unit tests pass',
+            });
+            const t2 = await call(client, 'task_create', {
+              title: 'Export cache metrics', files: ['src/cache/metrics.ts'], acceptance: 'Metrics snapshot verified',
+            });
+            const t3 = await call(client, 'task_create', {
+              title: 'Benchmark store', files: ['src/cache/store.ts'], acceptance: 'p95 < 50 ms', after: [t1.id],
+            });
+            firstTaskId = t1.id;
+            secondTaskId = t2.id;
+            thirdTaskId = t3.id;
+            await call(client, 'task_claim', { id: firstTaskId });
+            const updated = await call(client, 'task_update', {
+              id: firstTaskId, progress: 'Implementing probation & protected lists',
+            });
+            assert.equal(updated.task.progress, 'Implementing probation & protected lists');
+            assert.ok(updated.interferences.some((item: { kind: string }) => item.kind === 'direct_overlap'));
+            assert.ok(updated.interferences.some((item: { kind: string }) => item.kind === 'shared_area'));
+            await call(client, 'send', { to: 'opencode', text: `Review plan and claim ${secondTaskId} if aligned.` });
+          } else if (status.consensus?.concerns?.includes('opencode') && !concernAddressed) {
+            concernAddressed = true;
+            assert.match(turn.prompt, /plan_consensus concern/);
+            await call(client, 'plan_publish', {
+              approach: 'Keep shared cache stats interface immutable in src/cache/types.ts',
+              success: 'Store and metrics build independently without interface drift',
+              revision_reason: 'Aligned shared_area contract after opencode concern',
+            });
+            await call(client, 'task_finish', { id: firstTaskId, result: 'SLRU store done', verification: '20/20 store tests pass' });
+            await call(client, 'send', { to: 'opencode', text: 'Plan revised with immutable stats contract; please confirm consensus and finish.' });
+          } else if (status.messages.length) {
+            await call(client, 'ack', { through: status.next });
+            await call(client, 'task_claim', { id: thirdTaskId });
+            await call(client, 'task_finish', { id: thirdTaskId, result: 'Benchmark complete', verification: 'p95 31 ms' });
+          }
+        } else if (turn.member === 'opencode') {
+          if (status.messages.length) await call(client, 'ack', { through: status.next });
+          // Peer sees codex's live progress and interferences via status.
+          const codexActivity = status.peer_activity.find((entry: { id: string }) => entry.id === 'codex');
+          assert.ok(codexActivity);
+          if ((status.squad?.plan?.revision ?? 1) === 1) {
+            assert.equal(codexActivity.active_tasks[0].progress, 'Implementing probation & protected lists');
+            assert.ok(status.interferences.some((item: { kind: string }) => item.kind === 'shared_area'));
+            await call(client, 'plan_consensus', {
+              status: 'concern', note: 'Need stable CacheStats interface before editing src/cache/metrics.ts',
+            });
+          } else {
+            await call(client, 'plan_consensus', { status: 'agreed', note: 'CacheStats contract looks clean' });
+            await call(client, 'task_claim', { id: secondTaskId });
+            await call(client, 'task_update', { id: secondTaskId, progress: 'Wired hit/miss counters' });
+            await call(client, 'task_finish', { id: secondTaskId, result: 'Metrics exported', verification: 'Metrics tests pass' });
+            await call(client, 'send', { to: 'codex', text: 'Consensus confirmed and metrics finished.' });
+          }
+        }
+        return { session: turn.member, output: 'Done' };
+      } finally {
+        await client.close();
+      }
+    },
+  });
+  assert.equal(result.ok, true, JSON.stringify(result));
+  assert.equal(concernAddressed, true);
+  const engine = createEngine({ spoolDir, stateDir: spoolDir });
+  engine.scan(Date.now());
+  const team = toSnapshot(engine.state, Date.now()).sessions[0].team!;
+  assert.equal(team.squad?.plan?.revision, 2);
+  assert.equal(team.squad?.plan?.consensus?.find(entry => entry.member === 'opencode')?.status, 'agreed');
+  const consensusLines = dialogueLines(team).filter(line => line.key.startsWith('consensus:'));
+  assert.equal(consensusLines.length, 2);
+  assert.equal(consensusLines[0].from, 'opencode');
+  assert.match(consensusLines[0].text, /Plan concern/);
+  assert.match(consensusLines[1].text, /Agreed on plan/);
 });

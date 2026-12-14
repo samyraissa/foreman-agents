@@ -8,7 +8,7 @@ import { projectPaths } from './paths.ts';
 
 const require = createRequire(import.meta.url);
 export const NOTE_KINDS = ['decision', 'finding', 'handoff'] as const;
-export const MEMORY_KINDS = ['run', 'task', 'broadcast', ...NOTE_KINDS] as const;
+export const MEMORY_KINDS = ['run', 'plan', 'war_room', 'task', 'broadcast', ...NOTE_KINDS] as const;
 export const DEFAULT_BUDGET = 1800;
 export const MIN_BUDGET = 1600;
 export const MAX_BUDGET = 6000;
@@ -114,9 +114,21 @@ export class RoomMemory {
     if (update.kind === 'start') {
       this.insert({ id: run, run, kind: 'run', title: update.goal, summary: 'started', files: [], author: null });
     }
+    if (update.kind === 'plan') {
+      const { approach, success, risks, revision, revision_reason, author } = update.plan;
+      const id = revision && revision > 1 ? `${run}:plan:${revision}` : `${run}:plan`;
+      const parts = [success, risks ? `Risks: ${risks}` : '', revision_reason ? `Revision: ${revision_reason}` : ''].filter(Boolean);
+      this.insert({ id, run, kind: 'plan', title: approach, summary: parts.join('\n'), files: [], author });
+    }
+    if (update.kind === 'war_room' && update.war_room.status === 'resolved') {
+      const { id, topic, reason, decision, files, resolved_by, opened_by } = update.war_room;
+      const summary = `Reason: ${reason}\nDecision: ${decision ?? ''}`.trim();
+      this.insert({ id, run, kind: 'war_room', title: topic, summary, files, author: resolved_by ?? opened_by });
+    }
     if (update.kind === 'task' && update.task.status === 'done') {
-      const { id, title, result, files, owner } = update.task;
-      this.insert({ id, run, kind: 'task', title, summary: result, files, author: owner });
+      const { id, title, result, verification, files, owner } = update.task;
+      const summary = verification ? `${result}\nVerification: ${verification}` : result;
+      this.insert({ id, run, kind: 'task', title, summary, files, author: owner });
     }
     if (update.kind === 'message' && update.message.to === 'all') {
       const { id, text, from } = update.message;

@@ -45,7 +45,9 @@ function sessionView(s: SessionFacts, now: number): Omit<SessionView, 'hiddenAt'
 function teamView(team: NonNullable<SessionView['team']>, ended: boolean): NonNullable<SessionView['team']> {
   const members = ended ? team.members.map(member => member.status === 'done' || member.status === 'failed' ? member
     : { ...member, status: 'failed' as const, interrupted: true as const }) : team.members;
-  return { ...team, members, messages: team.messages.slice(), dialogue: team.dialogue?.slice() };
+  const plan = team.squad?.plan && { ...team.squad.plan, ...(team.squad.plan.consensus && { consensus: team.squad.plan.consensus.slice() }) };
+  const squad = team.squad && { ...team.squad, ...(plan && { plan }), ...(team.squad.war_rooms && { war_rooms: team.squad.war_rooms.slice() }) };
+  return { ...team, ...(squad && { squad }), members, messages: team.messages.slice(), dialogue: team.dialogue?.slice() };
 }
 
 const oldestFirst = (a: AgentFacts, b: AgentFacts) => a.startedAt - b.startedAt || (a.id < b.id ? -1 : 1);
