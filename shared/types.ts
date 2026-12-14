@@ -2,7 +2,7 @@ import type { TeamUpdate, TeamView } from './team.ts';
 
 // Contract between the server and the browser. Fixed first; the views build on it.
 
-/** One spool line, as hook/fv-hook.sh writes it. */
+/** One spool line, as hook/fa-hook.sh writes it. */
 export interface SpoolLine {
   ts: number;
   event: string;

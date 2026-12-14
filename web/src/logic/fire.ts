@@ -43,7 +43,7 @@ export function sootAt(now: number, last: number | null): number {
 
 // ------------------------------------------------------------ the last fire per floor, in this browser
 export type FireLog = Record<string, number>;
-const KEY = 'foreman-vision.fire';
+const KEY = 'foreman-agents.fire';
 /** Bad JSON or a non-finite time is dropped. */
 export function parseFireLog(raw: string | null): FireLog {
   let v: unknown = null;

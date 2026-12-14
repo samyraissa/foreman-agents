@@ -1,4 +1,4 @@
-<h1 align="center">foreman-vision</h1>
+<h1 align="center">foreman-agents</h1>
 
 <h3 align="center">A live pixel-art office for Codex, OpenCode, Claude Code, and Google Antigravity</h3>
 
@@ -17,14 +17,14 @@
 
 <br/>
 
-foreman-vision shows local coding sessions in a pixel-art office. In team mode, Codex, OpenCode, Claude Code, and Google Antigravity can share a goal, exchange messages, and claim work in the same project. Each team run has its own floor, with members, tasks, and recent messages visible in the browser.
+foreman-agents shows local coding sessions in a pixel-art office. In team mode, Codex, OpenCode, Claude Code, and Google Antigravity can share a goal, exchange messages, and claim work in the same project. Each team run has its own floor, with members, tasks, and recent messages visible in the browser.
 
 The dashboard runs on `127.0.0.1`. The original Claude Code integration continues to show standalone sessions and their sub-agents through hooks and transcripts.
 
-This repository is a fork of [ilkemerol/foreman-vision-pub](https://github.com/ilkemerol/foreman-vision-pub) that adds team mode and a Brazilian Portuguese UI. It installs from here; see [Quick start](#quick-start).
+foreman-agents began as a fork of [foreman-vision](https://github.com/ilkemerol/foreman-vision-pub) and adds team mode and a Brazilian Portuguese UI. It is a separate plugin with its own name, `/foreman-agents` command, data folder (`~/.claude/foreman-agents`), config file and default port (4790), so it installs from here and can sit next to the original without either touching the other. See [Quick start](#quick-start).
 
 <p align="center">
-  <img src="docs/media/demo-iso.gif" alt="foreman-vision isometric office: agents work at desks, three wait in the waiting room with balloons, one walks to the Done lounge" width="960">
+  <img src="docs/media/demo-iso.gif" alt="foreman-agents isometric office: agents work at desks, three wait in the waiting room with balloons, one walks to the Done lounge" width="960">
 </p>
 
 <p align="center"><sub>The isometric office, driven by the built-in simulator.</sub></p>
@@ -103,7 +103,7 @@ npm ci --omit=dev
 node src/cli.ts serve
 ```
 
-If the plugin is installed, `/foreman-vision start` serves the same dashboard instead of `serve`; both use the default port and spool, so the team's floor shows up there.
+If the plugin is installed, `/foreman-agents start` serves the same dashboard instead of `serve`; both use the default port and spool, so the team's floor shows up there.
 
 In a second terminal, start a team against the project where it should work.
 
@@ -194,7 +194,7 @@ To lead a team from your own Antigravity session, add the following entry to the
 - **[Claude Code](https://docs.anthropic.com/en/docs/claude-code)** installed and in use for passive session monitoring.
 - **Node.js 22.18 or later.** The server runs its TypeScript sources directly, with no compile step.
 - **bash and [jq](https://jqlang.github.io/jq/)** in the shell Claude Code runs hooks in. On Windows that is Git Bash (shipped with Git for Windows); install jq there too.
-- **curl**, for `/foreman-vision start|stop|status` and for the answer hook that lets the pop-up answer the main agent's question (curl comes with Git Bash and macOS), and **git**, only to install from a clone.
+- **curl**, for `/foreman-agents start|stop|status` and for the answer hook that lets the pop-up answer the main agent's question (curl comes with Git Bash and macOS), and **git**, only to install from a clone.
 - **macOS or Windows (Git Bash).** Those are the platforms it has been used on. Linux is untested.
 - A modern desktop browser.
 
@@ -203,10 +203,10 @@ To lead a team from your own Antigravity session, add the following entry to the
 Ask your agent:
 
 ```text
-Install foreman-vision by following https://raw.githubusercontent.com/samyraissa/foreman-agents/main/INSTALL.md
+Install foreman-agents by following https://raw.githubusercontent.com/samyraissa/foreman-agents/main/INSTALL.md
 ```
 
-[INSTALL.md](INSTALL.md) checks the tools, finds an earlier install, installs foreman-vision the way you choose and runs the checks.
+[INSTALL.md](INSTALL.md) checks the tools, finds an earlier install, installs foreman-agents the way you choose and runs the checks.
 
 There are two ways to install it by hand. Pick one: with both on one machine, both hooks run and every event is spooled twice. The browser UI is prebuilt in `web/dist`, so the dashboard and the hooks need no `npm install`. [Team mode](#run-a-team) runs from a clone and needs `npm ci --omit=dev` there.
 
@@ -214,10 +214,10 @@ There are two ways to install it by hand. Pick one: with both on one machine, bo
 
 ```bash
 claude plugin marketplace add samyraissa/foreman-agents
-claude plugin install foreman-vision@foreman-vision
+claude plugin install foreman-agents@foreman-agents
 ```
 
-Inside a session the same is `/plugin marketplace add samyraissa/foreman-agents` and `/plugin install foreman-vision@foreman-vision`. Then restart Claude Code, or run `/reload-plugins`. The hooks come with the plugin; there is nothing to merge into `settings.json`. Start the view with `/foreman-vision start`, which prints the URL; `/foreman-vision stop`, `status` and `url` do the rest. Update with `claude plugin update foreman-vision@foreman-vision`, then `/reload-plugins` or a restart. Third-party marketplaces do not update on their own by default; turn that on under `/plugin` > Marketplaces. [CHANGELOG.md](CHANGELOG.md) lists what each update brings.
+Inside a session the same is `/plugin marketplace add samyraissa/foreman-agents` and `/plugin install foreman-agents@foreman-agents`. Then restart Claude Code, or run `/reload-plugins`. The hooks come with the plugin; there is nothing to merge into `settings.json`. Start the view with `/foreman-agents start`, which prints the URL; `/foreman-agents stop`, `status` and `url` do the rest. Update with `claude plugin update foreman-agents@foreman-agents`, then `/reload-plugins` or a restart. Third-party marketplaces do not update on their own by default; turn that on under `/plugin` > Marketplaces. [CHANGELOG.md](CHANGELOG.md) lists what each update brings.
 
 **From a clone.** Clone it anywhere except under `~/.claude/skills/`, where Claude Code would also load it as a plugin:
 
@@ -227,15 +227,15 @@ cd foreman-agents
 npm ci --omit=dev             # only for team mode: @modelcontextprotocol/sdk and zod
 node src/cli.ts install       # adds the hooks to ~/.claude/settings.json (backup first)
 node src/cli.ts doctor        # checks jq, curl, the plugin, the hook entries, the answer hook and the spool folder
-node src/cli.ts serve         # http://127.0.0.1:4780/
+node src/cli.ts serve         # http://127.0.0.1:4790/
 ```
 
-Open <http://127.0.0.1:4780/> and start (or restart) a Claude Code session. Its floor appears as soon as the first hook event arrives.
+Open <http://127.0.0.1:4790/> and start (or restart) a Claude Code session. Its floor appears as soon as the first hook event arrives.
 
 Restart any Claude Code session that was already running before `install`: it does not pick up hooks added while it runs.
 
 > [!NOTE]
-> `install` writes absolute paths (the hook scripts in this repo, the spool folder, the port file) into `settings.json`. If you move or rename the repo folder, or change `spool-dir`, run `node src/cli.ts install` again. The plugin needs neither: its hooks read `spool-dir` from `foreman-vision.conf` and find the port file themselves.
+> `install` writes absolute paths (the hook scripts in this repo, the spool folder, the port file) into `settings.json`. If you move or rename the repo folder, or change `spool-dir`, run `node src/cli.ts install` again. The plugin needs neither: its hooks read `spool-dir` from `foreman-agents.conf` and find the port file themselves.
 
 ### Try it without Claude Code running
 
@@ -257,12 +257,12 @@ Every image on this page was recorded from the simulator.
 
 ### Uninstall
 
-Plugin: stop the view with `/foreman-vision stop`, then
+Plugin: stop the view with `/foreman-agents stop`, then
 
 ```bash
-claude plugin uninstall foreman-vision@foreman-vision
-claude plugin marketplace remove foreman-vision
-rm -f ~/.claude/foreman-vision/plugin-root
+claude plugin uninstall foreman-agents@foreman-agents
+claude plugin marketplace remove foreman-agents
+rm -f ~/.claude/foreman-agents/plugin-root
 ```
 
 Clone:
@@ -271,31 +271,31 @@ Clone:
 node src/cli.ts uninstall
 ```
 
-This removes only foreman-vision's own hook entries from `settings.json`, after taking a backup. Other hooks are left alone. Nothing else is deleted: the `settings.json.fv-backup-<time>` files, `~/.claude/foreman-vision/` (with the spool folder, or your own `spool-dir` if you set one) and `~/.claude/foreman-vision.conf` (if you created it) stay for you to delete, along with the repo folder.
+This removes only foreman-agents's own hook entries from `settings.json`, after taking a backup. Other hooks are left alone. Nothing else is deleted: the `settings.json.fa-backup-<time>` files, `~/.claude/foreman-agents/` (with the spool folder, or your own `spool-dir` if you set one) and `~/.claude/foreman-agents.conf` (if you created it) stay for you to delete, along with the repo folder.
 
 ## Usage
 
 | Command | What it does |
 |---|---|
-| `node src/cli.ts serve [--port N]` | Serves the UI and the live event stream on `127.0.0.1` (default port 4780). |
+| `node src/cli.ts serve [--port N]` | Serves the UI and the live event stream on `127.0.0.1` (default port 4790). |
 | `node src/cli.ts team run --goal "…"` | Runs harnesses in one project with an MCP task board, mailbox, and live floor. |
 | `node src/cli.ts team history --project PATH` | Searches the project's persistent shared memory as JSON. |
 | `node src/cli.ts simulate [--scenario pixel\|hybrid\|done\|fire\|ask\|team] [--speed X] [--port N]` | Runs a scripted demo in a temporary sandbox. |
 | `node src/cli.ts simulate [x.jsonl ...] [--copies N] [--speed X] [--port N]` | Replays recorded hook sessions in a temporary sandbox, one floor per file and copy; with no file it replays `test/fixtures/*.jsonl`. |
-| `node src/cli.ts install` | Merges the hooks into Claude Code's `settings.json`. Idempotent; writes a `settings.json.fv-backup-<time>` first and stops without writing if the file is not valid JSON. |
-| `node src/cli.ts uninstall` | Removes only foreman-vision's hook entries. |
+| `node src/cli.ts install` | Merges the hooks into Claude Code's `settings.json`. Idempotent; writes a `settings.json.fa-backup-<time>` first and stops without writing if the file is not valid JSON. |
+| `node src/cli.ts uninstall` | Removes only foreman-agents's hook entries. |
 | `node src/cli.ts doctor` | Reports jq, curl, the plugin, how many hook events are registered in `settings.json`, whether the answer hook is installed (or comes with the plugin), and the spool folder; warns when the plugin and those entries are both active. |
-| `/foreman-vision start\|stop\|status\|url` | Plugin only: starts or stops the server in the background, or prints its state or URL. |
-| `bash bin/fv-server.sh start\|stop\|status\|url` | The same from a shell; the plugin also puts `fv-server.sh` on the Bash tool's `PATH`. |
+| `/foreman-agents start\|stop\|status\|url` | Plugin only: starts or stops the server in the background, or prints its state or URL. |
+| `bash bin/fa-server.sh start\|stop\|status\|url` | The same from a shell; the plugin also puts `fa-server.sh` on the Bash tool's `PATH`. |
 
 `npm run fv -- <command>` works too.
 
-**In the browser,** the ⚙ button opens the settings drawer: view (Pixel office, Hybrid, Kanban), office style (Flat, Isometric), context window (200k or 1M), language, sound and notifications. Settings are saved in your browser's `localStorage`. The ⓘ button next to it opens the About pop-up: the foreman-vision and foreman versions, links and credits. Pick a floor in the sidebar, hover an agent for its last tools, click it for the details pop-up. In the isometric office, `−` / `+` / Reset next to the floor title change the zoom.
+**In the browser,** the ⚙ button opens the settings drawer: view (Pixel office, Hybrid, Kanban), office style (Flat, Isometric), context window (200k or 1M), language, sound and notifications. Settings are saved in your browser's `localStorage`. The ⓘ button next to it opens the About pop-up: the foreman-agents and foreman versions, links and credits. Pick a floor in the sidebar, hover an agent for its last tools, click it for the details pop-up. In the isometric office, `−` / `+` / Reset next to the floor title change the zoom.
 
-**Server settings** live in `~/.claude/foreman-vision.conf` (one `key=value` per line). Command-line flags win over the file, the file wins over the defaults:
+**Server settings** live in `~/.claude/foreman-agents.conf` (one `key=value` per line). Command-line flags win over the file, the file wins over the defaults:
 
 ```ini
-port=4780
+port=4790
 # silence after which an agent counts as abandoned
 abandon-minutes=10
 spool-dir=/path/to/spool
@@ -308,13 +308,13 @@ Comments go on their own `#` line; text after a value is read as part of the val
 ## How it works
 
 ```
-Claude Code ──hook──► fv-hook.sh ──append──► spool/<session>.jsonl ──► local server ──SSE──► browser
-                      (bash + jq)            ~/.claude/foreman-vision     (Node, 127.0.0.1)    (Vite + React,
+Claude Code ──hook──► fa-hook.sh ──append──► spool/<session>.jsonl ──► local server ──SSE──► browser
+                      (bash + jq)            ~/.claude/foreman-agents     (Node, 127.0.0.1)    (Vite + React,
                                                                               ▲                  Canvas 2D)
                                          transcripts, sub-agent meta files, foreman board (read only)
 ```
 
-1. **Hook.** The plugin, or `install` for a clone, registers `hook/fv-hook.sh` for Claude Code's `SessionStart`, `SessionEnd`, `UserPromptSubmit`, `PreToolUse`, `PostToolUse`, `PostToolUseFailure`, `Notification`, `Stop`, `SubagentStart`, `SubagentStop` and `PermissionRequest` events. The hook trims each payload to the few fields the server reads, appends one short JSON line to `~/.claude/foreman-vision/spool/<session-id>.jsonl`, never prints anything and always exits 0. It does no networking, so no event is lost while the server is down. Both also register `hook/fv-ask.sh` for `PermissionRequest` on `AskUserQuestion` (timeout 3600 s): it hands the question to the server on 127.0.0.1 with `curl --noproxy '*'` and prints the pop-up's answer as the hook's decision, only as an allow decision rebuilt with jq; with no server or no answer it prints nothing, so the terminal decides. `serve` writes its port to `~/.claude/foreman-vision/port` for this hook and removes the file on exit.
+1. **Hook.** The plugin, or `install` for a clone, registers `hook/fa-hook.sh` for Claude Code's `SessionStart`, `SessionEnd`, `UserPromptSubmit`, `PreToolUse`, `PostToolUse`, `PostToolUseFailure`, `Notification`, `Stop`, `SubagentStart`, `SubagentStop` and `PermissionRequest` events. The hook trims each payload to the few fields the server reads, appends one short JSON line to `~/.claude/foreman-agents/spool/<session-id>.jsonl`, never prints anything and always exits 0. It does no networking, so no event is lost while the server is down. Both also register `hook/fa-ask.sh` for `PermissionRequest` on `AskUserQuestion` (timeout 3600 s): it hands the question to the server on 127.0.0.1 with `curl --noproxy '*'` and prints the pop-up's answer as the hook's decision, only as an allow decision rebuilt with jq; with no server or no answer it prints nothing, so the terminal decides. `serve` writes its port to `~/.claude/foreman-agents/port` for this hook and removes the file on exit.
 2. **Server.** A small `node:http` server tails the spool files, links sub-agents to the calls that spawned them by their ids (no timing guesses), reads token and context use from Claude Code's transcripts, and folds everything through a pure reducer into an in-memory snapshot. There is no database and no history: restart it and it rebuilds the state from the spool.
 3. **Browser.** The UI gets a full snapshot over Server-Sent Events, then throttled updates. All three views draw from the same store; the office is plain Canvas 2D with the text (names, balloons, signs) laid over it as DOM.
 
@@ -322,7 +322,7 @@ Finished hook sessions are swept a minute after their last event. The server det
 
 ## foreman, the orchestrator skill
 
-foreman-vision started as the window into **foreman**, a Claude Code skill that puts the main session into orchestrator mode: it only plans, splits the work, delegates each piece to a sub-agent, relays between them and verifies their results, while it keeps an agent board of every piece and its stage.
+foreman-vision, the project foreman-agents comes from, started as the window into **foreman**, a separate Claude Code skill by İlkem Erol that puts the main session into orchestrator mode: it only plans, splits the work, delegates each piece to a sub-agent, relays between them and verifies their results, while it keeps an agent board of every piece and its stage.
 
 ```
 /foreman on               orchestrator mode on for this session
@@ -332,14 +332,13 @@ foreman-vision started as the window into **foreman**, a Claude Code skill that 
 /foreman <skill> <args>   run a skill in orchestrator mode
 ```
 
-**You do not need foreman to use foreman-vision.** Every Claude Code session shows up, with or without it. When foreman is on in a session, its floor gets more:
+**foreman-agents does not need foreman.** Every Claude Code session shows up, with or without it. foreman-agents only reads the board files foreman writes, when they exist; when foreman is on in a session, its floor gets more:
 
 - the main agent becomes the **Foreman** at its own desk, and the floor card gets a `foreman` badge;
 - board rows add **job names, notes and stages** that hooks alone cannot know: `queued` pieces wait by the entrance as faded placeholders, `verifying` shows while the foreman checks a result, and `done` / `failed` come from the board;
 - foreman's waiting reasons (`needs-decision`, `blocked`, `needs-info`, `needs-agent`) become balloons, and the first two notify you;
-- `/foreman on` offers to start foreman-vision and gives you the URL; `/foreman off` offers to stop it, or, while other foreman sessions still use it, to hide only this session's floor (the floor crumbles away).
 
-The foreman skill runs with Claude Code and has its own installation steps. It finds a clone through its hook entry in `settings.json` and a plugin install through `~/.claude/foreman-vision/plugin-root`. [ilkemerol/foreman](https://github.com/ilkemerol/foreman)
+foreman itself works with the original foreman-vision: `/foreman on` and `/foreman off` start, stop or hide foreman-vision, not foreman-agents. Start foreman-agents with `/foreman-agents start`. foreman has its own installation steps: [ilkemerol/foreman](https://github.com/ilkemerol/foreman)
 
 ## Privacy
 
@@ -372,7 +371,7 @@ The empty `"overrides": {}` in `package.json` is on purpose: Claude Code skips i
 
 ## Credits
 
-foreman-vision stands on the shoulders of other projects.
+foreman-agents stands on the shoulders of other projects.
 
 - **[Pixel Agents](https://github.com/pixel-agents-hq/pixel-agents)** by Pablo De Lucca, MIT License. The characters, furniture, floor and wall sprites in `web/public/pixel-agents/` come from Pixel Agents (pinned at commit `d1e007a`); its license is kept next to them. Pixel Agents credits its characters to [JIK-A-4's Metro City character pack](https://jik-a-4.itch.io/metrocity-free-topdown-character-pack) (CC0). Pixel Agents was also an inspiration for reading Claude Code transcripts and drawing with plain Canvas 2D.
 - **[LottieFiles](https://lottiefiles.com)** animations under the Lottie Simple License: confetti, bell, question mark, alert lamp, success check, and "Coffee cup being filled" by Carolina Salazar (`web/public/lottie/`). What each one is used for and the known authors are listed in [`web/public/lottie/README.md`](web/public/lottie/README.md).
@@ -380,17 +379,17 @@ foreman-vision stands on the shoulders of other projects.
 - **[claude-office](https://github.com/paulrobello/claude-office)** by Paul Robello and **[Claude-Code-Agent-Monitor](https://github.com/hoangsonww/Claude-Code-Agent-Monitor)** (both MIT) inspired the hook-based design, the safe settings merge, the simulator and the "silence never means done" rule.
 - The isometric furniture and walls, the cat, the robot, the couriers and the rest of the office life are drawn procedurally in code.
 
-Product names and logos shown by the couriers (Microsoft 365, Teams, Outlook, Google, Gmail, …) are trademarks of their owners. foreman-vision is not affiliated with or endorsed by them, or by Anthropic.
+Product names and logos shown by the couriers (Microsoft 365, Teams, Outlook, Google, Gmail, …) are trademarks of their owners. foreman-agents is not affiliated with or endorsed by them, or by Anthropic.
 
 ## Contributing
 
 Bug reports and ideas are welcome in the [issue tracker](https://github.com/samyraissa/foreman-agents/issues).
 
-foreman-vision was created by İlkem Erol ([ilkemerol/foreman-vision-pub](https://github.com/ilkemerol/foreman-vision-pub)). This fork adds team mode and the Brazilian Portuguese UI.
+foreman-agents is based on foreman-vision, created by İlkem Erol ([ilkemerol/foreman-vision-pub](https://github.com/ilkemerol/foreman-vision-pub)) under the MIT License. foreman-agents adds team mode and the Brazilian Portuguese UI, and is maintained separately.
 
 ## License
 
-foreman-vision's own code is released under the [MIT License](LICENSE).
+foreman-agents's own code is released under the [MIT License](LICENSE).
 
 **Third-party assets** keep their own licenses and are not covered by the MIT license above:
 

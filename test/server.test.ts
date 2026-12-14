@@ -13,7 +13,7 @@ import { decision } from '../src/ask.ts';
 import { serve, writePortFile } from '../src/server.ts';
 
 test('SSE: snapshot on connect, update after a spool line, localhost only', { timeout: 15_000 }, async () => {
-  const root = tempDir('fv-server-');
+  const root = tempDir('fa-server-');
   const cfg = { port: 0, abandonMs: 600_000, spoolDir: join(root, 'spool'), stateDir: join(root, 'state'), settingsPath: join(root, 'settings.json') };
   const running = await serve(cfg);
   try {
@@ -34,7 +34,7 @@ test('SSE: snapshot on connect, update after a spool line, localhost only', { ti
 });
 
 test('serve rejects with a clear message when the port is busy', { timeout: 5000 }, async () => {
-  const root = tempDir('fv-server-');
+  const root = tempDir('fa-server-');
   const cfg = { port: 0, abandonMs: 600_000, spoolDir: join(root, 'spool'), stateDir: join(root, 'state'), settingsPath: join(root, 'settings.json') };
   const running = await serve(cfg);
   try {
@@ -102,7 +102,7 @@ test('static: without a build, / says how to make one', { timeout: 5000 }, async
 });
 
 test('SSE: a client that stops reading skips to the newest snapshot instead of queueing every frame', { timeout: 60_000 }, async () => {
-  const root = tempDir('fv-server-');
+  const root = tempDir('fa-server-');
   const cfg = cfgIn(root);
   mkdirSync(cfg.spoolDir, { recursive: true });
   const start = (sid: string, cwd = '/w/' + sid) => appendFileSync(join(cfg.spoolDir, `${sid}.jsonl`),
@@ -137,7 +137,7 @@ test('SSE: a client that stops reading skips to the newest snapshot instead of q
 });
 
 test('restart: Done lounge leave times and stages survive it, so a leave is not moved earlier; a swept session\'s go', { timeout: 30_000 }, async () => {
-  const root = tempDir('fv-server-');
+  const root = tempDir('fa-server-');
   const cfg = cfgIn(root);
   mkdirSync(cfg.spoolDir, { recursive: true });
   mkdirSync(cfg.stateDir, { recursive: true });
@@ -188,14 +188,14 @@ test('restart: Done lounge leave times and stages survive it, so a leave is not 
   running = await serve(cfg);
   try {
     await fetch(`http://127.0.0.1:${running.port}/events`).then(r => sseReader(r)());
-    assert.doesNotMatch(readFileSync(join(cfg.stateDir, 'foreman-vision-view.json'), 'utf8'), /s1/);
+    assert.doesNotMatch(readFileSync(join(cfg.stateDir, 'foreman-agents-view.json'), 'utf8'), /s1/);
   } finally {
     running.stop();
   }
 });
 
 test('floor API: foremen list, hide/show behind the header, kept over a restart, a new SessionStart shows it again', { timeout: 30_000 }, async () => {
-  const root = tempDir('fv-server-');
+  const root = tempDir('fa-server-');
   const cfg = cfgIn(root);
   mkdirSync(cfg.spoolDir, { recursive: true });
   mkdirSync(cfg.stateDir, { recursive: true });
@@ -209,7 +209,7 @@ test('floor API: foremen list, hide/show behind the header, kept over a restart,
     for (;;) { const s = (await next()).sessions.find(x => x.sid === sid); if (s && until(s.hiddenAt)) return s.hiddenAt; }
   };
   const post = (running: { port: number }, path: string, header = true) =>
-    fetch(`http://127.0.0.1:${running.port}${path}`, { method: 'POST', headers: header ? { 'X-Foreman-Vision': '1' } : {} }).then(r => r.status);
+    fetch(`http://127.0.0.1:${running.port}${path}`, { method: 'POST', headers: header ? { 'X-Foreman-Agents': '1' } : {} }).then(r => r.status);
   let running = await serve(cfg);
   let at: number | null;
   try {
@@ -243,7 +243,7 @@ test('floor API: foremen list, hide/show behind the header, kept over a restart,
   } finally {
     running.stop();
   }
-  const saved = JSON.parse(readFileSync(join(cfg.stateDir, 'foreman-vision-view.json'), 'utf8'));
+  const saved = JSON.parse(readFileSync(join(cfg.stateDir, 'foreman-agents-view.json'), 'utf8'));
   assert.equal(saved.f1.hiddenAt, undefined);
   assert.equal(typeof saved.early.hiddenAt, 'number');
 });
@@ -263,7 +263,7 @@ test('term API: behind the header, only a live session\'s agent, the tail first,
   writeFileSync(sub, big);
   const running = await serve(cfg);
   const term = async (query: string, header = true) => {
-    const r = await fetch(`http://127.0.0.1:${running.port}/api/term?${query}`, { headers: header ? { 'X-Foreman-Vision': '1' } : {} });
+    const r = await fetch(`http://127.0.0.1:${running.port}/api/term?${query}`, { headers: header ? { 'X-Foreman-Agents': '1' } : {} });
     return { status: r.status, cors: r.headers.get('access-control-allow-origin'), page: r.ok ? await r.json() as TermPage : null };
   };
   try {
@@ -300,7 +300,7 @@ test('term API: behind the header, only a live session\'s agent, the tail first,
 });
 
 test('an ended floor goes on the tick once its 60 s grace is over, not at the hourly sweep', { timeout: 20_000 }, async () => {
-  const root = tempDir('fv-server-');
+  const root = tempDir('fa-server-');
   const cfg = cfgIn(root);
   mkdirSync(cfg.spoolDir, { recursive: true });
   const spool = join(cfg.spoolDir, 's1.jsonl');
@@ -322,7 +322,7 @@ test('an ended floor goes on the tick once its 60 s grace is over, not at the ho
 });
 
 test('restart: a session whose remembered pid has no registry file ends on the first tick; a live one\'s pid is kept (power loss)', { timeout: 15_000 }, async () => {
-  const root = tempDir('fv-server-');
+  const root = tempDir('fa-server-');
   const cfg = { ...cfgIn(root), sessionsDir: join(root, 'sessions') };
   for (const d of [cfg.spoolDir, cfg.stateDir, cfg.sessionsDir]) mkdirSync(d, { recursive: true });
   for (const sid of ['ghost', 'live']) {
@@ -330,7 +330,7 @@ test('restart: a session whose remembered pid has no registry file ends on the f
     writeFileSync(join(cfg.stateDir, `active-${sid}`), 'on');
   }
   // the ghost was seen live before the machine went down; Claude Code's next start swept its pid's file
-  writeFileSync(join(cfg.stateDir, 'foreman-vision-view.json'), JSON.stringify({ ghost: { stages: [], leave: [], holds: [], pid: 4242 } }));
+  writeFileSync(join(cfg.stateDir, 'foreman-agents-view.json'), JSON.stringify({ ghost: { stages: [], leave: [], holds: [], pid: 4242 } }));
   writeFileSync(join(cfg.sessionsDir, `${process.pid}.json`),
     JSON.stringify({ pid: process.pid, sessionId: 'live', pidDomain: `${process.platform}:${hostname().toLowerCase()}` }));
   const running = await serve(cfg);
@@ -338,7 +338,7 @@ test('restart: a session whose remembered pid has no registry file ends on the f
     assert.deepEqual(await (await fetch(`http://127.0.0.1:${running.port}/api/foremen`)).json(), { sessions: ['live'] });
     const snap = await sseReader(await fetch(`http://127.0.0.1:${running.port}/events`))();
     assert.equal(snap.sessions.find(s => s.sid === 'ghost')!.ended, true);
-    assert.equal(JSON.parse(readFileSync(join(cfg.stateDir, 'foreman-vision-view.json'), 'utf8')).live.pid, process.pid);
+    assert.equal(JSON.parse(readFileSync(join(cfg.stateDir, 'foreman-agents-view.json'), 'utf8')).live.pid, process.pid);
   } finally {
     running.stop();
   }
@@ -347,13 +347,13 @@ test('restart: a session whose remembered pid has no registry file ends on the f
 /** One spool line for session `sid`, stamped now. */
 const spool = (cfg: { spoolDir: string }, sid: string, event: string, payload: object = {}) =>
   appendFileSync(join(cfg.spoolDir, `${sid}.jsonl`), JSON.stringify({ ts: Date.now(), event, payload: { session_id: sid, ...payload } }) + '\n');
-/** What hook/fv-ask.sh sends: its answer comes once the question is answered or closed. */
+/** What hook/fa-ask.sh sends: its answer comes once the question is answered or closed. */
 const askHook = (port: number, body: unknown, signal?: AbortSignal) =>
-  fetch(`http://127.0.0.1:${port}/api/ask`, { method: 'POST', signal, headers: { 'X-Foreman-Vision': '1', 'content-type': 'application/json' },
+  fetch(`http://127.0.0.1:${port}/api/ask`, { method: 'POST', signal, headers: { 'X-Foreman-Agents': '1', 'content-type': 'application/json' },
     body: typeof body === 'string' ? body : JSON.stringify(body) });
 /** The pop-up's answer: its status. */
 const answer = (port: number, id: string, body: unknown, header = true) =>
-  fetch(`http://127.0.0.1:${port}/api/ask/${id}`, { method: 'POST', headers: header ? { 'X-Foreman-Vision': '1' } : {}, body: JSON.stringify(body) }).then(r => r.status);
+  fetch(`http://127.0.0.1:${port}/api/ask/${id}`, { method: 'POST', headers: header ? { 'X-Foreman-Agents': '1' } : {}, body: JSON.stringify(body) }).then(r => r.status);
 /** Snapshots until session `sid`'s ask passes `until`; that ask. */
 async function askIn(next: () => Promise<Snapshot>, sid: string, until: (a: Snapshot['sessions'][number]['ask']) => boolean) {
   for (;;) { const s = (await next()).sessions.find(x => x.sid === sid); if (s && until(s.ask)) return s.ask; }
@@ -370,7 +370,7 @@ function askSetup(root: string) {
 }
 
 test('ask API: main\'s open question in a foreman session waits on the hook\'s request; the pop-up\'s answer is its decision, once; the snapshot carries it meanwhile', { timeout: 30_000 }, async () => {
-  const cfg = askSetup(tempDir('fv-ask-'));
+  const cfg = askSetup(tempDir('fa-ask-'));
   const running = await serve(cfg);
   try {
     const p = running.port;
@@ -398,7 +398,7 @@ test('ask API: main\'s open question in a foreman session waits on the hook\'s r
 });
 
 test('ask API: no decision for a foreman-off session, a sub-agent, no open AskUserQuestion or a bad body; no header, GET and a foreign Host are refused', { timeout: 30_000 }, async () => {
-  const cfg = askSetup(tempDir('fv-ask-'));   // s1: open, so only the sub-agent's agent_id stops it
+  const cfg = askSetup(tempDir('fa-ask-'));   // s1: open, so only the sub-agent's agent_id stops it
   spool(cfg, 'plain', 'SessionStart');
   spool(cfg, 'plain', 'PreToolUse', { tool_name: 'AskUserQuestion', tool_use_id: 'p1' });
   writeFileSync(join(cfg.stateDir, 'active-s2'), 'on');
@@ -420,7 +420,7 @@ test('ask API: no decision for a foreman-off session, a sub-agent, no open AskUs
 });
 
 test('ask API: answered in the terminal, foreman switched off, the hook gone, or a newer question closes it; no decision, the snapshot drops it', { timeout: 60_000 }, async () => {
-  const cfg = askSetup(tempDir('fv-ask-'));
+  const cfg = askSetup(tempDir('fa-ask-'));
   const running = await serve(cfg);
   try {
     const p = running.port;

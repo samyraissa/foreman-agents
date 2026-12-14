@@ -454,7 +454,7 @@ export function whyText(a: AgentView): string {
   return a.reasons.map(reasonText).join(' · ');
 }
 
-/** foreman-vision's version line: a null commit means a plugin install, which has no git. */
+/** foreman-agents's version line: a null commit means a plugin install, which has no git. */
 export function versionText(version: string, commit: string | null): string {
   return `${version} (${commit ?? 'plugin'})`;
 }

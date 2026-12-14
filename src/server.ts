@@ -13,7 +13,7 @@ import type { State } from './reducer.ts';
 import { remoteLink, termPage } from './term.ts';
 import { toSnapshot } from './view.ts';
 
-const MEMORY_FILE = 'foreman-vision-view.json';   // in the state dir: the view memory a restart reloads (loadMemory)
+const MEMORY_FILE = 'foreman-agents-view.json';   // in the state dir: the view memory a restart reloads (loadMemory)
 const THROTTLE_MS = 200;
 const TICK_MS = 5000;       // abandoned check, the sweep (an ended floor goes 60 s after its last line), a scan in case fs.watch missed an event
 const PING_MS = 15_000;
@@ -175,7 +175,7 @@ export async function serve(cfg: Config, webDir = WEB_DIR): Promise<Running> {
     const { pathname, searchParams: q } = new URL(req.url ?? '/', 'http://localhost');
     if (pathname === '/api/term') {
       // transcripts hold tool output and secrets: the custom header keeps another origin's page out (no CORS headers here)
-      if (req.headers['x-foreman-vision'] !== '1') { res.writeHead(403).end(); return; }
+      if (req.headers['x-foreman-agents'] !== '1') { res.writeHead(403).end(); return; }
       const sid = q.get('session') ?? '', id = q.get('agent') ?? '', raw = q.get('from');
       const from = raw === null ? null : Number(raw);
       if (from !== null && !(Number.isSafeInteger(from) && from >= 0)) { res.writeHead(400).end(); return; }
@@ -188,7 +188,7 @@ export async function serve(cfg: Config, webDir = WEB_DIR): Promise<Running> {
       return;
     }
     if (pathname === '/api/about') {
-      if (req.headers['x-foreman-vision'] !== '1') { res.writeHead(403).end(); return; }
+      if (req.headers['x-foreman-agents'] !== '1') { res.writeHead(403).end(); return; }
       res.writeHead(200, { 'content-type': 'application/json', 'cache-control': 'no-store' })
         .end(JSON.stringify({ version: VERSION, commit, foreman: foremanVersion(cfg.foremanSkill, cfg.pluginsFile) }));
       return;
@@ -202,7 +202,7 @@ export async function serve(cfg: Config, webDir = WEB_DIR): Promise<Running> {
     const answer = ASK_API.exec(pathname);
     if (pathname === '/api/ask' || answer) {
       if (req.method !== 'POST') { res.writeHead(405, { allow: 'POST' }).end(); return; }
-      if (req.headers['x-foreman-vision'] !== '1') { res.writeHead(403).end(); return; }
+      if (req.headers['x-foreman-agents'] !== '1') { res.writeHead(403).end(); return; }
       if (answer) {
         // the pop-up's answer to an open question
         void readBody(req, POPUP_BODY_MAX).then(text => {
@@ -216,7 +216,7 @@ export async function serve(cfg: Config, webDir = WEB_DIR): Promise<Running> {
         });
         return;
       }
-      // hook/fv-ask.sh: main's question waits here for the pop-up; anything else gets no decision at once
+      // hook/fa-ask.sh: main's question waits here for the pop-up; anything else gets no decision at once
       void readBody(req, HOOK_BODY_MAX).then(text => {
         scan();   // the hook's own PreToolUse line is in the spool by now
         const ask = askOf(parse(text));
@@ -235,7 +235,7 @@ export async function serve(cfg: Config, webDir = WEB_DIR): Promise<Running> {
     if (api) {
       if (req.method !== 'POST') { res.writeHead(405, { allow: 'POST' }).end(); return; }
       // a custom header: a web page cannot send it without a CORS preflight, which gets no CORS headers here
-      if (req.headers['x-foreman-vision'] !== '1') { res.writeHead(403).end(); return; }
+      if (req.headers['x-foreman-agents'] !== '1') { res.writeHead(403).end(); return; }
       if (api[2] === 'hide') { if (!engine.state.hidden.has(api[1])) engine.state.hidden.set(api[1], Date.now()); } else engine.state.hidden.delete(api[1]);
       saveMemory();
       changed();

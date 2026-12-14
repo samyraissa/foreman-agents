@@ -1,14 +1,14 @@
 #!/usr/bin/env bash
-# foreman-vision hook: turns one Claude Code hook payload (stdin) into one short
+# foreman-agents hook: turns one Claude Code hook payload (stdin) into one short
 # JSON line appended to <spool dir>/<session id>.jsonl. Always exits 0 and never
 # writes to stdout: some hooks' stdout reaches Claude's context.
-# Usage: fv-hook.sh <spool dir>   (`node src/cli.ts install` writes the command)
-#        fv-hook.sh               (the plugin): spool-dir from foreman-vision.conf, as the server reads it
-[ "${FV_TEAM_MANAGED:-}" = 1 ] && exit 0
+# Usage: fa-hook.sh <spool dir>   (`node src/cli.ts install` writes the command)
+#        fa-hook.sh               (the plugin): spool-dir from foreman-agents.conf, as the server reads it
+[ "${FA_TEAM_MANAGED:-}" = 1 ] && exit 0
 cfg="${CLAUDE_CONFIG_DIR:-$HOME/.claude}"
 dir="$1"
-[ -n "$dir" ] || dir=$(sed -n 's/^[[:space:]]*spool-dir[[:space:]]*=[[:space:]]*\(.*[^[:space:]]\)[[:space:]]*$/\1/p' "$cfg/foreman-vision.conf" 2>/dev/null | tail -n1 | tr '\\' '/')
-dir="${dir:-$cfg/foreman-vision/spool}"
+[ -n "$dir" ] || dir=$(sed -n 's/^[[:space:]]*spool-dir[[:space:]]*=[[:space:]]*\(.*[^[:space:]]\)[[:space:]]*$/\1/p' "$cfg/foreman-agents.conf" 2>/dev/null | tail -n1 | tr '\\' '/')
+dir="${dir:-$cfg/foreman-agents/spool}"
 command -v jq >/dev/null 2>&1 || exit 0
 # Keep only what the server reads and cut long text, so a line stays far below
 # 4KB and parallel appends do not interleave.

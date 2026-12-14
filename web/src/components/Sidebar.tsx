@@ -14,7 +14,7 @@ export function Sidebar({ sessions, numbers, fresh, collapsing, floor, onPick }:
 }) {
   return (
     <aside className="sidebar">
-      <div className="brand"><Logo /><div><h1>foreman-vision</h1><small>{t('side.tagline')}</small></div></div>
+      <div className="brand"><Logo /><div><h1>foreman-agents</h1><small>{t('side.tagline')}</small></div></div>
       <div className="cards">
         {byFloor(sessions, numbers).reverse().map(s => {
           const c = floorCounts(s);

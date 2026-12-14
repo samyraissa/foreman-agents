@@ -31,6 +31,6 @@ test('alertKeys: an alert\'s key is its spawn key, the one a pick selects', () =
   assert.deepEqual([...alertKeys(s)], ['s1/toolu_1']);
 });
 test('titleFor: (n) prefix only while someone waits', () => {
-  assert.equal(titleFor(0), 'foreman-vision');
-  assert.equal(titleFor(3), '(3) foreman-vision');
+  assert.equal(titleFor(0), 'foreman-agents');
+  assert.equal(titleFor(3), '(3) foreman-agents');
 });

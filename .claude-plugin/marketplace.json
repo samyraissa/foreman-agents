@@ -1,12 +1,12 @@
 {
-  "name": "foreman-vision",
-  "owner": { "name": "İlkem Erol" },
-  "description": "foreman-vision: a live pixel-art office for your Claude Code agents.",
+  "name": "foreman-agents",
+  "owner": { "name": "Samyr" },
+  "description": "foreman-agents: a live pixel-art office for your coding agents.",
   "plugins": [
     {
-      "name": "foreman-vision",
+      "name": "foreman-agents",
       "source": "./",
-      "description": "Live browser view for Claude Code: each session is a floor of a pixel-art office, each subagent a worker at a desk. Companion to foreman."
+      "description": "Live browser office for coding agents: Claude Code sessions and sub-agents as pixel-art floors, plus team mode for Codex, OpenCode, Claude Code and Antigravity."
     }
   ]
 }

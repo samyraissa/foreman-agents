@@ -99,8 +99,8 @@ export async function askLine(root: string, sid: string, line: FixtureLine, port
   // answered in the terminal: each question takes its first option
   const timer = terminal === undefined ? undefined
     : setTimeout(() => post(Object.fromEntries(questions.map(q => [q.question, q.options[0].label]))), terminal);
-  // what hook/fv-ask.sh sends
-  const r = await fetch(`http://127.0.0.1:${port}/api/ask`, { method: 'POST', headers: { 'X-Foreman-Vision': '1', 'content-type': 'application/json' },
+  // what hook/fa-ask.sh sends
+  const r = await fetch(`http://127.0.0.1:${port}/api/ask`, { method: 'POST', headers: { 'X-Foreman-Agents': '1', 'content-type': 'application/json' },
     body: JSON.stringify({ session_id: sid, hook_event_name: 'PermissionRequest', tool_name: 'AskUserQuestion', tool_input: { questions },
       ...(p.agent_id && { agent_id: p.agent_id }) }) });
   if (r.status === 200) {
@@ -120,7 +120,7 @@ export async function simulate(cfg: Config, args: string[]) {
   if (scenario) return playScenario(cfg, scenario, speed);
   const named = args.filter(a => a.endsWith('.jsonl'));
   const files = named.length ? named : readdirSync(FIXTURES).filter(f => f.endsWith('.jsonl')).map(f => join(FIXTURES, f));
-  const root = mkdtempSync(join(tmpdir(), 'fv-sim-'));
+  const root = mkdtempSync(join(tmpdir(), 'fa-sim-'));
   const plan: { sid: string; file: string }[] = [];
   for (let c = 0; c < copies; c++) for (const file of files) plan.push({ sid: `sim${plan.length}-${basename(file, '.jsonl')}`, file });
   for (const p of plan) sandbox(root, p.sid, p.file);
@@ -146,7 +146,7 @@ async function playScenario(cfg: Config, name: string, speed: number) {
   const make = Object.hasOwn(SCENARIOS, name) ? SCENARIOS[name] : undefined;
   if (!make) throw new Error(`unknown scenario: ${name} (available: ${Object.keys(SCENARIOS).join(', ')})`);
   const floors = make();
-  const root = mkdtempSync(join(tmpdir(), 'fv-sim-'));
+  const root = mkdtempSync(join(tmpdir(), 'fa-sim-'));
   for (const f of floors) {
     const dir = sandbox(root, f.sid);
     for (const [agentId, toolUseId] of Object.entries(f.metas)) writeFileSync(join(dir, `agent-${agentId}.meta.json`), JSON.stringify({ toolUseId }));

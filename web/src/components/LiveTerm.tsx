@@ -22,7 +22,7 @@ export function useTerm(sid: string, id: string, live: boolean): { lines: TermLi
       try {
         const q = new URLSearchParams({ session: sid, agent: id });
         if (cursor.current !== null) q.set('from', String(cursor.current));
-        const r = await fetch('/api/term?' + q, { headers: { 'X-Foreman-Vision': '1' } });
+        const r = await fetch('/api/term?' + q, { headers: { 'X-Foreman-Agents': '1' } });
         if (r.status === 404) return;   // no transcript for it (a board row, a pending spawn): nothing to follow
         if (r.ok) {
           const p = await r.json() as TermPage;

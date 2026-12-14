@@ -127,7 +127,7 @@ function noteAntigravity(out: Output, event: Record<string, unknown>) {
 const readEvent = { codex: noteCodex, opencode: noteOpenCode, claude: noteClaude, antigravity: noteAntigravity };
 
 function startLegacy(binary: string, turn: TeamTurn, model: string[], openCodeV2: boolean, signal: AbortSignal) {
-  const env: NodeJS.ProcessEnv = { ...process.env, [TOKEN]: turn.token, FV_TEAM_MANAGED: '1' };
+  const env: NodeJS.ProcessEnv = { ...process.env, [TOKEN]: turn.token, FA_TEAM_MANAGED: '1' };
   let args: string[];
   if (turn.member === 'codex') args = codexArgs(turn, model);
   else if (turn.member === 'claude') args = claudeArgs(turn, model);
