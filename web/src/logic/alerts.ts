@@ -19,4 +19,4 @@ export function newAlerts(prev: Set<string> | null, snap: Snapshot): AlertRef[] 
   return prev ? alertsOf(snap).filter(a => !prev.has(a.key)) : [];
 }
 
-export const titleFor = (n: number) => (n > 0 ? `(${n}) foreman-vision` : 'foreman-vision');
+export const titleFor = (n: number) => (n > 0 ? `(${n}) foreman-agents` : 'foreman-agents');

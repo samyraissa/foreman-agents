@@ -6,7 +6,7 @@ test('teamScenario: one foreman floor with 14 sub-agent starts by type', () => {
   const floors = teamScenario();
   assert.equal(floors.length, 1);
   const [f] = floors;
-  assert.deepEqual([f.sid, f.cwd, f.foreman], ['sim-team', '/w/foreman-vision', true]);
+  assert.deepEqual([f.sid, f.cwd, f.foreman], ['sim-team', '/w/foreman-agents', true]);
   const starts = f.lines.filter(l => l.event === 'SubagentStart');
   assert.equal(starts.length, 14);
   const count = (p: (t: string) => boolean) => starts.filter(l => p(l.payload.agent_type ?? '')).length;

@@ -1,4 +1,4 @@
-/** The foreman-vision icon: a foreman's friendly face under a yellow hard hat. One map for the favicon and the sidebar. */
+/** The foreman-agents icon: a foreman's friendly face under a yellow hard hat. One map for the favicon and the sidebar. */
 export const ICON_PX = 16;
 
 export const ICON_PALETTE: Record<string, string> = {

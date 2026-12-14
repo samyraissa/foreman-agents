@@ -63,7 +63,7 @@ test('floorCounts: working, waiting (alert pulses), done', () => {
 test('newFloors: nothing is new on the first snapshot, a later sid is; floorTitle', () => {
   assert.deepEqual(newFloors(null, [session({ sid: 'a' })]), []);
   assert.deepEqual(newFloors(new Set(['a']), [session({ sid: 'a' }), session({ sid: 'b' })]), ['b']);
-  assert.equal(floorTitle(2, session({ sid: '181298ef-xyz', project: 'foreman-vision', foreman: 'on' })), 'F2 · foreman-vision · 181298ef · foreman');
+  assert.equal(floorTitle(2, session({ sid: '181298ef-xyz', project: 'foreman-agents', foreman: 'on' })), 'F2 · foreman-agents · 181298ef · foreman');
   assert.equal(floorTitle(1, session({ sid: 'b0c53c4e-1', project: 'notes' })), 'F1 · notes · b0c53c4e');
 });
 

@@ -4,7 +4,7 @@ import type { SessionFacts } from './reducer.ts';
 /** The longest answer the pop-up may give one question (characters). */
 export const ANSWER_MAX = 4000;
 
-/** Main's AskUserQuestion the answer hook (hook/fv-ask.sh) handed over; input: tool_input as it came. */
+/** Main's AskUserQuestion the answer hook (hook/fa-ask.sh) handed over; input: tool_input as it came. */
 export interface Ask { sid: string; input: Record<string, unknown>; questions: AskQuestion[] }
 
 const isObj = (v: unknown): v is Record<string, unknown> => typeof v === 'object' && v !== null && !Array.isArray(v);

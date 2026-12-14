@@ -37,7 +37,7 @@ function flatten(c: unknown): { text: string; images: number } {
   return { text: texts.join('\n'), images };
 }
 
-/** A tool input in short, the same fields fv-hook.sh labels with. */
+/** A tool input in short, the same fields fa-hook.sh labels with. */
 function summary(input: unknown): string {
   if (!input || typeof input !== 'object') return '';
   const o = input as Record<string, unknown>;

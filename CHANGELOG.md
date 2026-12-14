@@ -1,7 +1,23 @@
 # Changelog
 
-All notable changes to foreman-vision. The plugin has no version number, so entries are dated.
+All notable changes to foreman-agents. Entries before 0.2.0 are dated and come from foreman-vision, the project it is based on.
 The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
+
+## 0.2.0 - 2026-12-14
+
+### Changed
+
+- **Separate plugin: foreman-agents.** The plugin, its marketplace and its command are now `foreman-agents` (`foreman-agents@foreman-agents`, `/foreman-agents start|stop|status|url`), with a version number in `plugin.json`. Its data folder is `~/.claude/foreman-agents/`, its config `~/.claude/foreman-agents.conf`, its default port 4790, and its scripts `hook/fa-hook.sh`, `hook/fa-ask.sh` and `bin/fa-server.sh`. It installs next to the original foreman-vision without touching it: `install` and `uninstall` no longer treat foreman-vision's `fv-*.sh` hook entries as their own.
+- Browser settings and the fire state are stored under `foreman-agents.*` keys, and the API header is `X-Foreman-Agents`.
+
+### Upgrading from foreman-vision
+
+Install foreman-agents as described in INSTALL.md. Earlier settings are not carried over: copy `~/.claude/foreman-vision.conf` to `~/.claude/foreman-agents.conf` if you had one, and remove the old `foreman-vision` plugin or clone hooks if you no longer want them. Team room memory from earlier team runs stays in `~/.claude/foreman-vision/spool/.rooms/`.
+
+### Added
+
+- Team mode (`node src/cli.ts team run`) for Codex, OpenCode, Claude Code and Google Antigravity, with a shared task board, plan consensus, war rooms, project room memory, the Team activity panel and the Squad board.
+- Brazilian Portuguese UI.
 
 ## 2026-11-03
 

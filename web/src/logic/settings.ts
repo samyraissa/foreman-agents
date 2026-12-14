@@ -10,7 +10,7 @@ export interface Settings { view: ViewName; style: OfficeStyle; sound: boolean; 
 }
 
 export const DEFAULTS: Settings = { view: 'pixel', style: 'flat', sound: false, notify: true, lang: 'en', ctxWindow: '200k', floor: null, isoZoom: null };
-const KEY = 'foreman-vision.settings';
+const KEY = 'foreman-agents.settings';
 
 /** Bad or old JSON in localStorage must never break the page: each field falls back on its own. */
 export function parseSettings(raw: string | null): Settings {
