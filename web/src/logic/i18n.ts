@@ -1,5 +1,5 @@
 import type { AgentView, Reason } from '../../../shared/types.ts';
-import type { TeamMember } from '../../../shared/team.ts';
+import { usageFigures, type TeamMember, type TeamRequest } from '../../../shared/team.ts';
 import { toolName } from './labels.ts';
 import { ptBR } from './pt-BR.ts';
 
@@ -87,6 +87,11 @@ const en = {
   'team.everyone': 'Everyone',
   'team.speechDetails': 'Details in Team activity.',
   'team.output': 'Latest response',
+  'team.tier.light': 'Light',
+  'team.tier.standard': 'Standard',
+  'team.tier.deep': 'Deep',
+  'team.usage': '{input} in ({cached}% cached) · {output} out',
+  'team.cached': 'from cache',
   'team.noResponse': 'No response yet',
   'team.interrupted': 'The team run ended before this member finished.',
   'team.state.queued': 'Queued',
@@ -295,6 +300,11 @@ const tr: Record<Key, string> = {
   'team.everyone': 'Herkes',
   'team.speechDetails': 'Ayrıntılar ekip etkinliğinde.',
   'team.output': 'Son yanıt',
+  'team.tier.light': 'Hafif',
+  'team.tier.standard': 'Standart',
+  'team.tier.deep': 'Derin',
+  'team.usage': '{input} giriş (%{cached} önbellekten) · {output} çıkış',
+  'team.cached': 'önbellekten',
   'team.noResponse': 'Henüz yanıt yok',
   'team.interrupted': 'Ekip çalışması bu üye bitirmeden sona erdi.',
   'team.state.queued': 'Sırada',
@@ -438,6 +448,17 @@ export function setLang(l: Lang): void {
 /** The current language's text; '{name}' takes String(params.name), a hole with no param stays as is. */
 export function t(key: Key, params?: Record<string, string | number>): string {
   return TEXT[lang][key].replace(/\{(\w+)\}/g, (hole, name: string) => params && name in params ? String(params[name]) : hole);
+}
+
+/** "Standard · claude-sonnet-4-5 · 92.1k in (25% cached) · 4 out · $0.0141", or '' before a routed or measured turn. */
+export function memberRouteText({ route, usage }: TeamMember): string {
+  const figures = usage && usageFigures(usage);
+  return [route && t(`team.tier.${route.tier}`), route?.model, figures && t('team.usage', figures), figures?.cost].filter(Boolean).join(' · ');
+}
+
+/** A peer request's state, marked when its answer was reused from an earlier identical request. */
+export function requestStateText(label: Key, request: TeamRequest): string {
+  return request.cachedFrom ? `${t(label)} · ${t('team.cached')}` : t(label);
 }
 
 export function teamMemberOutput(member: TeamMember): string {

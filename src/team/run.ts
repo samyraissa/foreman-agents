@@ -1,12 +1,14 @@
 import { randomBytes, randomUUID } from 'node:crypto';
 import { appendFileSync, mkdirSync } from 'node:fs';
 import { join } from 'node:path';
-import type { Harness, PlanConsensus, SquadView, TeamMember, TeamMessage, TeamRequest, TeamUpdate, TeamWarRoom } from '../../shared/team.ts';
+import type { Harness, PlanConsensus, SquadView, TeamMember, TeamMessage, TeamRequest, TeamUpdate, TeamView, TeamWarRoom } from '../../shared/team.ts';
 import type { SpoolLine } from '../../shared/types.ts';
 import { activeWarRoom } from './coordination.ts';
 import { startTeamMcp } from './mcp.ts';
 import { RoomMemory } from './memory.ts';
-import { REQUEST_BATCH } from './requests.ts';
+import { fileFingerprint, REQUEST_BATCH } from './requests.ts';
+import type { ModelRouter, Route, TurnSignal, TurnUsage } from './router.ts';
+import { addUsage } from './usage.ts';
 import { applyTeamUpdate, inbox, isPending, TEAM_PREFIX } from './state.ts';
 import { TeamWorkspace } from './workspace.ts';
 
@@ -18,9 +20,11 @@ export interface TeamTurn {
   url: string;
   token: string;
   signal: AbortSignal;
+  /** Model arguments the router picked for this turn ([] keeps the harness default). */
+  model?: string[];
 }
 
-export interface TeamResult { session: string | undefined; output: string }
+export interface TeamResult { session: string | undefined; output: string; usage?: TurnUsage; model?: string }
 
 interface TeamOptions {
   goal: string;
@@ -33,6 +37,8 @@ interface TeamOptions {
   maxTurns: number;
   signal?: AbortSignal;
   run: (turn: TeamTurn) => Promise<TeamResult>;
+  /** Picks each turn's model by task and prompt-cache state; without it every turn keeps the harness default. */
+  router?: ModelRouter;
   onStart?: (sid: string) => void;
   onMember?: (member: TeamMember) => void;
 }
@@ -152,27 +158,54 @@ function releaseFailedWork(workspace: TeamWorkspace, member: Harness, ids: strin
   }
 }
 
+/** What the router needs to know about a member's next turn, read from the board. */
+export function turnSignal({ squad, tasks }: TeamView, { id, turns }: TeamMember, work: TurnWork, assigned: TeamRequest[]): TurnSignal {
+  return {
+    initial: turns === 0, coordinator: squad?.coordinator === id, planPublished: !!squad?.plan,
+    ownsOpenTask: tasks.some(task => task.owner === id && task.status === 'claimed'),
+    requests: assigned.map(request => request.kind), warRoom: !!work.warRoom, concerns: !!work.concerns?.length,
+  };
+}
+
+/** The member as the dashboard shows it: the model that actually ran (Claude Code reports it) and the usage so far. */
+function routed(member: TeamMember, route: Route | undefined, result?: TeamResult): Pick<TeamMember, 'route' | 'usage'> {
+  const usage = addUsage(member.usage, result?.usage);
+  return {
+    ...(route && { route: { tier: route.tier, reason: route.reason, model: result?.model ?? route.model } }),
+    ...(usage && { usage }),
+  };
+}
+
+function finishTurn(team: ActiveTeam, member: TeamMember, work: TurnWork, ids: string[], route: Route | undefined, result: TeamResult) {
+  const { options, workspace, sessions, setMember } = team;
+  const { id, turns } = member;
+  if (result.session) sessions.set(id, result.session);
+  if (route) options.router?.settle(id, route, result.usage);
+  const last = work.messages.at(-1);
+  if (last) workspace.acknowledge(id, last.id);
+  workspace.requests.delivered(work.responses.map(request => request.id));
+  workspace.requests.failUnfinished(ids, 'The assigned turn ended without returning a request result.');
+  setMember({ id, turns: turns + 1, status: 'idle', output: result.output.slice(0, 3000), ...routed(member, route, result) });
+}
+
 async function turn(team: ActiveTeam, member: TeamMember, work: TurnWork) {
   const { options, workspace, signal, url, tokens, sessions, setMember } = team;
   const { id, turns } = member;
   const token = randomBytes(32).toString('hex');
-  setMember({ ...member, turns: turns + 1, status: 'working' });
   const assigned = workspace.requests.start(work.requests);
+  const route = options.router?.pick(id, turnSignal(workspace.view, member, work, assigned));
+  setMember({ ...member, turns: turns + 1, status: 'working', ...routed(member, route) });
   const ids = assigned.map(request => request.id);
   const prompt = promptFor(id, turns === 0, options.goal, { ...work, requests: assigned }, workspace.view.squad);
   tokens.set(token, id);
   try {
-    const result = await options.run({ member: id, cwd: options.cwd, session: sessions.get(id), prompt, token, url, signal });
+    const result = await options.run({ member: id, cwd: options.cwd, session: sessions.get(id), prompt, token, url, signal, model: route?.args ?? [] });
     if (!workspace.connected.has(id)) throw new Error(['No team MCP tool call reached Foreman.', result.output].filter(Boolean).join(' '));
-    if (result.session) sessions.set(id, result.session);
-    const last = work.messages.at(-1);
-    if (last) workspace.acknowledge(id, last.id);
-    workspace.requests.delivered(work.responses.map(request => request.id));
-    workspace.requests.failUnfinished(ids, 'The assigned turn ended without returning a request result.');
-    setMember({ id, turns: turns + 1, status: 'idle', output: result.output.slice(0, 3000) });
+    finishTurn(team, member, work, ids, route, result);
   } catch (error) {
     const output = (error instanceof Error ? error.message : String(error)).slice(0, 3000);
-    setMember({ id, turns: turns + 1, status: 'failed', output });
+    options.router?.forget(id);
+    setMember({ id, turns: turns + 1, status: 'failed', output, ...routed(member, route) });
     releaseFailedWork(workspace, id, ids, output);
   } finally {
     tokens.delete(token);
@@ -271,14 +304,22 @@ function finishTeam(team: ActiveTeam, sid: string) {
   for (const member of view.members) {
     if (member.status !== 'failed') team.setMember({ ...member, status: 'done' });
   }
-  const undelivered = view.members.reduce((count, member) => count + unread(team, member.id).length, 0);
-  const unfinished = view.tasks.filter(task => task.status !== 'done' && task.status !== 'cancelled').length;
-  const failedRequests = requests.all.filter(request => request.status === 'failed').length;
-  const unobserved = view.members.reduce((count, member) => count + requests.responses(member.id).length, 0);
-  const needsPlan = !!view.squad && !view.squad.plan;
-  const openWarRoom = !!activeWarRoom(view);
-  const ok = !team.signal.aborted && !needsPlan && !openWarRoom && !undelivered && !unfinished && !failedRequests && !unobserved && view.members.every(member => member.status === 'done');
-  return { sid, ok, members: view.members, undelivered, unfinished, failedRequests, unobserved, needsPlan, openWarRoom };
+  const problems = teamProblems(team);
+  const ok = !team.signal.aborted && Object.values(problems).every(problem => !problem) && view.members.every(member => member.status === 'done');
+  const cachedRequests = requests.all.filter(request => request.cachedFrom).length;
+  return { sid, ok, members: view.members, ...problems, cachedRequests };
+}
+
+function teamProblems(team: ActiveTeam) {
+  const { view, requests } = team.workspace;
+  return {
+    undelivered: view.members.reduce((count, member) => count + unread(team, member.id).length, 0),
+    unfinished: view.tasks.filter(task => task.status !== 'done' && task.status !== 'cancelled').length,
+    failedRequests: requests.all.filter(request => request.status === 'failed').length,
+    unobserved: view.members.reduce((count, member) => count + requests.responses(member.id).length, 0),
+    needsPlan: !!view.squad && !view.squad.plan,
+    openWarRoom: !!activeWarRoom(view),
+  };
 }
 
 async function connectLead(team: ActiveTeam) {
@@ -298,9 +339,9 @@ export async function runTeam(options: TeamOptions) {
   }
 }
 
-async function runInRoom(options: TeamOptions, memory: RoomMemory) {
+/** The run's board, its journal on disk and room memory, all fed by one record function. */
+function openRoom(options: TeamOptions, memory: RoomMemory, sid: string) {
   const { cwd, goal, members } = options;
-  const sid = TEAM_PREFIX + randomUUID();
   const coordinator = options.squad ? options.external?.member ?? options.lead ?? members[0] : undefined;
   const start = { kind: 'start', goal, members, coordinator } as const;
   const view = applyTeamUpdate(undefined, start)!;
@@ -312,7 +353,13 @@ async function runInRoom(options: TeamOptions, memory: RoomMemory) {
     applyTeamUpdate(view, update);
   };
   const workspace = new TeamWorkspace(view, record, wake.notify,
-    { maxTurns: options.maxTurns, external: options.external?.member }, { memory, run: sid });
+    { maxTurns: options.maxTurns, external: options.external?.member, fingerprint: fileFingerprint(cwd) }, { memory, run: sid });
+  return { start, journal, wake, record, workspace };
+}
+
+async function runInRoom(options: TeamOptions, memory: RoomMemory) {
+  const sid = TEAM_PREFIX + randomUUID();
+  const { start, journal, wake, record, workspace } = openRoom(options, memory, sid);
   const tokens = new Map<string, Harness>();
   const broker = await startTeamMcp(workspace, tokens);
   const controller = new AbortController();

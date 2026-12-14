@@ -1,6 +1,6 @@
-import { detectInterferences, type RequestStatus, type TeamRequest, type TeamView, type TeamWarRoom } from '../../../shared/team.ts';
+import { detectInterferences, type RequestStatus, type TeamMember, type TeamRequest, type TeamView, type TeamWarRoom } from '../../../shared/team.ts';
 import { HARNESS_NAMES as names } from '../logic/dialogue.ts';
-import { t, teamMemberOutput, type Key } from '../logic/i18n.ts';
+import { memberRouteText, requestStateText, t, teamMemberOutput, type Key } from '../logic/i18n.ts';
 
 const requestStates: Record<RequestStatus, [Key, string]> = {
   queued: ['team.state.queued', 'queued'],
@@ -8,6 +8,12 @@ const requestStates: Record<RequestStatus, [Key, string]> = {
   completed: ['team.state.done', 'done'],
   failed: ['team.state.failed', 'failed'],
 };
+
+/** The model tier a member ran on, why, and what its turns cost. */
+function MemberRoute({ member }: { member: TeamMember }) {
+  // An empty line (no routed or measured turn yet) is hidden by .team-route:empty.
+  return <p className="team-route" title={member.route?.reason}>{memberRouteText(member)}</p>;
+}
 
 function RequestList({ requests }: { requests: TeamRequest[] }) {
   if (!requests.length) return null;
@@ -18,7 +24,7 @@ function RequestList({ requests }: { requests: TeamRequest[] }) {
         const [label, style] = requestStates[request.status];
         return <li key={request.id} title={request.id}>
           <strong>{t(`team.request.${request.kind}`)}</strong> · {names[request.from]} → {names[request.to]}
-          <p className={`team-state ${style}`}>{t(label)}</p>
+          <p className={`team-state ${style}`}>{requestStateText(label, request)}</p>
           <p>{request.brief}</p>
           {request.files.length > 0 && <p><code>{request.files.join(', ')}</code></p>}
           {request.result && <p>{request.result}</p>}
@@ -86,6 +92,7 @@ export function TeamPanel({ team }: { team: TeamView }) {
                   <li key={member.id}>
                     <strong>{names[member.id]}</strong>{' '}
                     <span className={`team-state ${member.status}`}>{t(`team.state.${member.status}`)}</span>
+                    <MemberRoute member={member} />
                     {output && <details><summary>{t('team.output')}</summary><p>{output}</p></details>}
                   </li>
                 );

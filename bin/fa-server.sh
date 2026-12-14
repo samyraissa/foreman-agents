@@ -44,7 +44,9 @@ case "${1:-status}" in
     [ -n "$pid" ] || { echo "foreman-agents: running but its process was not found - stop it by hand" >&2; exit 1; }
     if command -v taskkill >/dev/null; then taskkill //PID "$pid" //T //F >/dev/null
     else pkill -P "$pid" 2>/dev/null; kill "$pid"; fi
-    for _ in $(seq 1 20); do up || { echo "foreman-agents: stopped"; exit 0; }; sleep 0.25; done
+    # taskkill /F skips the server's exit cleanup: drop its port file here, only if it still names this port
+    pf="$cfg/foreman-agents/port"
+    for _ in $(seq 1 20); do up || { [ "$(cat "$pf" 2>/dev/null)" = "$port" ] && rm -f "$pf"; echo "foreman-agents: stopped"; exit 0; }; sleep 0.25; done
     echo "foreman-agents: pid $pid did not stop" >&2; exit 1
     ;;
   *) echo "usage: fa-server.sh status|url|start|stop" >&2; exit 2 ;;
