@@ -3,6 +3,23 @@
 All notable changes to foreman-agents. Entries before 0.2.0 are dated and come from foreman-vision, the project it is based on.
 The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
+## Unreleased
+
+### Added
+
+- Model routing for team runs. Each turn gets a tier (`deep` for planning, brainstorms and war rooms; `standard` for building, analysis and review; `light` for message follow-ups) and each harness runs that tier's model: Claude Code `opus`/`sonnet`/`haiku`, Codex its configured model at high/medium/low reasoning effort. Set per-tier models with `--<harness>-models light=…,standard=…,deep=…`, fix one model with `--<harness>-model`, or turn routing off with `--route off`.
+- The router keeps a member on its current model while its prompt cache is warm (5 minutes, or the hour Claude Code reports), instead of dropping to a cheaper model that would re-read the whole context uncached. Upgrades are never held back.
+- Request result cache: a routed `analysis` or `review` request that repeats an earlier completed one about the same, unchanged files is answered at once from that result (`cachedFrom`), without a teammate turn.
+- Token usage per member (input, cached share, output, cost when reported) for Claude Code, Codex and OpenCode, with the team total and cached requests in the CLI summary and the tier, model and usage in Team activity.
+
+### Fixed
+
+- `fa-server.sh stop` (and `/foreman-agents stop`) removes the server's port file. On Windows the stop ends the server with `taskkill /F`, which skipped the server's own cleanup and left a stale `~/.claude/foreman-agents/port` behind. A port file that names another server is kept.
+
+### Documentation
+
+- README: how team members' permissions work in headless turns, and how to let Claude Code teammates run checks such as `npm test` (allow `Bash(npm test:*)` and `PowerShell(npm test:*)` in the project's `.claude/settings.local.json`, trust the folder, and ask for the command on its own).
+
 ## 0.2.0 - 2026-12-14
 
 ### Changed
