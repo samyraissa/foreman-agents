@@ -12,7 +12,7 @@
 </div>
 
 <div align="center">
-<a href="#run-a-team">Run a team</a> • <a href="#quick-start">Claude Code hooks</a> • <a href="#what-you-see">What you see</a> • <a href="#how-it-works">How it works</a> • <a href="#privacy">Privacy</a> • <a href="#credits">Credits</a>
+<a href="#run-a-team">Run a team</a> • <a href="#quick-start">Install</a> • <a href="#what-you-see">What you see</a> • <a href="#how-it-works">How it works</a> • <a href="#privacy">Privacy</a> • <a href="#credits">Credits</a>
 </div>
 
 <br/>
@@ -20,6 +20,8 @@
 foreman-vision shows local coding sessions in a pixel-art office. In team mode, Codex, OpenCode, Claude Code, and Google Antigravity can share a goal, exchange messages, and claim work in the same project. Each team run has its own floor, with members, tasks, and recent messages visible in the browser.
 
 The dashboard runs on `127.0.0.1`. The original Claude Code integration continues to show standalone sessions and their sub-agents through hooks and transcripts.
+
+This repository is a fork of [ilkemerol/foreman-vision-pub](https://github.com/ilkemerol/foreman-vision-pub) that adds team mode and a Brazilian Portuguese UI. It installs from here; see [Quick start](#quick-start).
 
 <p align="center">
   <img src="docs/media/demo-iso.gif" alt="foreman-vision isometric office: agents work at desks, three wait in the waiting room with balloons, one walks to the Done lounge" width="960">
@@ -44,6 +46,7 @@ The dashboard runs on `127.0.0.1`. The original Claude Code integration continue
 - **Server-room fire.** When five sub-agents on a floor have each worked for 30 minutes or more, the server room catches fire and the fire brigade comes to put it out.
 - **Agent details with a live terminal.** Click any agent for a pop-up with its details, its last tool call (status, time, a one-line result) and its last five calls on the left, and its terminal on the right. The terminal collapses tool results like the CLI: a click opens one, and an Edit or Write opens as a red/green diff. In a foreman session, when the main agent asks you something (AskUserQuestion), you can answer it from the main agent's pop-up: the terminal's own dialog stays open until one of them answers. Nothing else is ever sent to an agent.
 - **Notifications.** Tab title count, favicon dot, desktop notifications and an optional sound. Clicking a notification jumps to the agent's floor and opens it.
+- **Team floors.** Each `team run` gets its own floor. The docked Squad board shows the plan, consensus, a live Kanban with owners and detected task interferences; speech bubbles show messages, requests and war rooms, and the Team activity panel has the full text. See [Run a team](#run-a-team).
 - **English, Turkish, and Brazilian Portuguese UI.** Pick the language in settings.
 - **Respects `prefers-reduced-motion`.** Decorative motion stops; status markers stay.
 
@@ -91,14 +94,18 @@ The dashboard runs on `127.0.0.1`. The original Claude Code integration continue
 
 ## Run a team
 
-Install Node.js 22.18 or later, then install the dependencies and start the dashboard from this checkout.
+Team mode runs from a clone. Install Node.js 22.18 or later, then clone the repo, install its two runtime packages (`@modelcontextprotocol/sdk` and `zod`) and start the dashboard.
 
 ```sh
-npm ci
+git clone https://github.com/samyraissa/foreman-agents.git
+cd foreman-agents
+npm ci --omit=dev
 node src/cli.ts serve
 ```
 
-In a second terminal, start a team against the checkout where it should work.
+If the plugin is installed, `/foreman-vision start` serves the same dashboard instead of `serve`; both use the default port and spool, so the team's floor shows up there.
+
+In a second terminal, start a team against the project where it should work.
 
 ```sh
 node src/cli.ts team run --project /path/to/project --goal "Add input validation and have another teammate review it"
@@ -361,7 +368,7 @@ npm run build       # builds the UI into web/dist
 
 `web/dist` is committed, so the plugin and a fresh clone work without npm. **Run `npm run build` before every push.** The build writes a hash of the web sources to `web/dist/sources.sha256`, and `npm test` fails while `web/dist` is older than its sources.
 
-The empty `"overrides": {}` in `package.json` is on purpose: Claude Code skips its automatic `npm install` for a plugin that defines `overrides`, and the plugin needs no npm packages. Without it, every plugin install or update downloads the dev dependencies.
+The empty `"overrides": {}` in `package.json` is on purpose: Claude Code skips its automatic `npm install` for a plugin that defines `overrides`, and the dashboard and hooks the plugin runs need no npm packages. Without it, every plugin install or update downloads the dev dependencies. Only team mode needs the runtime packages, and it runs from a clone after `npm ci --omit=dev`; `src/cli.ts` loads it lazily, so the plugin works without them.
 
 ## Credits
 
@@ -379,7 +386,7 @@ Product names and logos shown by the couriers (Microsoft 365, Teams, Outlook, Go
 
 Bug reports and ideas are welcome in the [issue tracker](https://github.com/samyraissa/foreman-agents/issues).
 
-This repo is a fork of [ilkemerol/foreman-vision-pub](https://github.com/ilkemerol/foreman-vision-pub) by İlkem Erol, which adds team mode and the Brazilian Portuguese UI.
+foreman-vision was created by İlkem Erol ([ilkemerol/foreman-vision-pub](https://github.com/ilkemerol/foreman-vision-pub)). This fork adds team mode and the Brazilian Portuguese UI.
 
 ## License
 
