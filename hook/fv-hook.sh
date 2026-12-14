@@ -4,6 +4,7 @@
 # writes to stdout: some hooks' stdout reaches Claude's context.
 # Usage: fv-hook.sh <spool dir>   (`node src/cli.ts install` writes the command)
 #        fv-hook.sh               (the plugin): spool-dir from foreman-vision.conf, as the server reads it
+[ "${FV_TEAM_MANAGED:-}" = 1 ] && exit 0
 cfg="${CLAUDE_CONFIG_DIR:-$HOME/.claude}"
 dir="$1"
 [ -n "$dir" ] || dir=$(sed -n 's/^[[:space:]]*spool-dir[[:space:]]*=[[:space:]]*\(.*[^[:space:]]\)[[:space:]]*$/\1/p' "$cfg/foreman-vision.conf" 2>/dev/null | tail -n1 | tr '\\' '/')

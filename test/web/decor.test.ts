@@ -82,7 +82,11 @@ test('placeDecor: in iso no standing piece stands under a door sign at the text 
   assert.deepEqual([...new Set([...LAYOUTS, ...WINDOWS].map(isoK))].sort(), [1, 1.25, 1.5, 2, 2.5, 3]);
   for (const l of [...LAYOUTS, ...WINDOWS]) {
     const v = isoView(l.cols, l.rows), k = isoK(l), labels: Rect[] = [];
-    for (const d of l.doors) { const text = TEXT.en[`door.${d.id}`].length > TEXT.tr[`door.${d.id}`].length ? TEXT.en[`door.${d.id}`] : TEXT.tr[`door.${d.id}`]; labels.push(signBox(isoSign(l, d, k, text, labels), text, k)); }
+    for (const d of l.doors) {
+      const longest = Math.max(...Object.values(TEXT).map(catalog => catalog[`door.${d.id}`].length));
+      const text = 'x'.repeat(longest);
+      labels.push(signBox(isoSign(l, d, k, text, labels), text, k));
+    }
     const box = (p: Piece): Rect => {   // the piece's screen box: its footprint's corners and its top
       const pts = [[p.x0, p.y1], [p.x1, p.y1]].flatMap(([x, y]) => { const w = toWorld({ x, y }); return [isoProj(v, w.x, w.y, 0), isoProj(v, w.x, w.y - 0.6, p.y1 - p.y0)]; });
       const xs = pts.map(q => q[0]), ys = pts.map(q => q[1]);

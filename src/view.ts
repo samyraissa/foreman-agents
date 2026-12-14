@@ -38,7 +38,16 @@ function sessionView(s: SessionFacts, now: number): Omit<SessionView, 'hiddenAt'
     firstSeen: s.firstSeen, ended: s.ended, foreman: s.foreman,
     waitingCount: agents.filter(a => a.alert).length, agents, context: s.context,
     connectors: [...s.connectors.values()].sort((a, b) => a.at - b.at || (a.server < b.server ? -1 : 1)),
+    ...(s.team && { team: teamView(s.team, s.ended) }),
   };
+}
+
+function teamView(team: NonNullable<SessionView['team']>, ended: boolean): NonNullable<SessionView['team']> {
+  const members = ended ? team.members.map(member => member.status === 'done' || member.status === 'failed' ? member
+    : { ...member, status: 'failed' as const, interrupted: true as const }) : team.members;
+  const plan = team.squad?.plan && { ...team.squad.plan, ...(team.squad.plan.consensus && { consensus: team.squad.plan.consensus.slice() }) };
+  const squad = team.squad && { ...team.squad, ...(plan && { plan }), ...(team.squad.war_rooms && { war_rooms: team.squad.war_rooms.slice() }) };
+  return { ...team, ...(squad && { squad }), members, messages: team.messages.slice(), dialogue: team.dialogue?.slice() };
 }
 
 const oldestFirst = (a: AgentFacts, b: AgentFacts) => a.startedAt - b.startedAt || (a.id < b.id ? -1 : 1);
@@ -172,7 +181,8 @@ function agentView(s: SessionFacts, a: AgentFacts, row: BoardRow | undefined): U
   let stage: Stage;
   switch (a.hook) {
     case 'stopped':
-      if (!row) stage = 'done';
+      if (s.team?.members.some(member => member.id === a.id && member.status === 'failed')) stage = 'failed';
+      else if (!row) stage = 'done';
       else if (row.stage === 'running' || row.stage === 'queued') { stage = 'done'; badges.push('stale-board'); }
       else stage = row.stage; // verifying | done | failed | waiting
       break;

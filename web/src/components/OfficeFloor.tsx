@@ -9,6 +9,7 @@ import { coffeeRooms, renameCoffee, stepRooms } from '../logic/coffee.ts';
 import { stepCoins, tickCoins, type Piles } from '../logic/coins.ts';
 import { canVisit, ctxPct, seedGauge, stepGauge, visitPath } from '../logic/corner.ts';
 import { busyCalls, courierPoses, courierSpots, deskBusy, foremanAtDesk, noteCalls, seedCouriers, stepCouriers } from '../logic/couriers.ts';
+import { dialogueLines, dialoguePlayback, receiveDialogue, stepDialogue } from '../logic/dialogue.ts';
 import { agentKey } from '../logic/model.ts';
 import { advanceWalkers, awayGap, nearDoor, stepBurns, stepDoor, syncWalkers, walksAt, type DoorState, type Walker } from '../logic/motion.ts';
 import { DASH, dashFrame, doneSeats, isoFit, officeLayout, platePos, zoomLayout, type Style } from '../logic/layout.ts';
@@ -20,7 +21,7 @@ import type { CtxWindow } from '../logic/settings.ts';
 import { serverNow } from '../store.ts';
 import { scrollbarSize, useDpr } from '../useSize.ts';
 import { shown, zoomCentre, zoomScroll } from '../logic/zoom.ts';
-import { syncOverlay } from './office/overlay.ts';
+import { syncOverlay, syncSpeech, type SpeechAnchor } from './office/overlay.ts';
 import { drawHearts } from './office/pets.ts';
 import type { Renderer } from './office/renderer.ts';
 import { Terminal } from './office/Terminal.tsx';
@@ -34,9 +35,10 @@ const CALM = typeof matchMedia === 'function' ? matchMedia('(prefers-reduced-mot
 // per floor, for the page's lifetime: a view or floor change keeps it, a reload does not; a floor
 // that leaves the snapshot drops it (keepDoneMems)
 const doneMems = new Map<string, DoneMemory>(), deskMems = new Map<string, DeskMemory>();
+const dialogueMems = new Map<string, ReturnType<typeof dialoguePlayback>>();
 const doneMemOf = (sid: string) => doneMems.get(sid) ?? doneMems.set(sid, doneMemory()).get(sid)!;
 const deskMemOf = (sid: string) => deskMems.get(sid) ?? deskMems.set(sid, deskMemory()).get(sid)!;
-export const keepDoneMems = (sessions: SessionView[]): void => { keepFloors(doneMems, sessions); keepFloors(deskMems, sessions); };
+export const keepFloorMems = (sessions: SessionView[]): void => { keepFloors(doneMems, sessions); keepFloors(deskMems, sessions); keepFloors(dialogueMems, sessions); };
 
 /** One floor's office: scene per snapshot, walkers and doors per animation frame, text as a DOM overlay. */
 export function OfficeFloor({ s, plate, collapse = false, renderer, ctxWindow, avail, selected, onSelect, zoom, onAuto }: {
@@ -44,6 +46,7 @@ export function OfficeFloor({ s, plate, collapse = false, renderer, ctxWindow, a
   zoom: number | null; onAuto?: (css: number) => void;
 }) {
   const canvas = useRef<HTMLCanvasElement>(null), overlay = useRef<HTMLDivElement>(null), frameCv = useRef<HTMLCanvasElement>(null), hearts = useRef<HTMLCanvasElement>(null);
+  const speechEl = useRef<HTMLDivElement>(null);
   // a fresh mount (reload, view or floor change) starts empty and seeds: nobody walks in again
   const st = useRef({ walkers: new Map<string, Walker>(), doors: [] as DoorState[], coffee: coffeeRooms(), gauge: seedGauge(null), key: '', seeded: false, hits: [] as Hit[], cat: null as Cat | null, hearts: [] as Heart[], couriers: seedCouriers([]), coins: new Map() as Piles,
     fall: null as { copy: HTMLCanvasElement; blocks: Block[]; t0: number } | null, fire: fireMemory(), fireT0: null as number | null }).current;
@@ -132,6 +135,12 @@ export function OfficeFloor({ s, plate, collapse = false, renderer, ctxWindow, a
   const selectedId = s.agents.find(a => agentKey(s.sid, a.key) === selected)?.id ?? null;
   // the terminal follows the hover, a click pins it; either resets once the agent leaves its spot
   const [hover, setHover] = useState<string | null>(null), [pinned, setPinned] = useState<string | null>(null);
+  useLayoutEffect(() => {
+    if (!s.team) return;
+    const playback = dialogueMems.get(s.sid) ?? dialoguePlayback();
+    dialogueMems.set(s.sid, playback);
+    receiveDialogue(playback, dialogueLines(s.team));
+  }, [s.sid, s.team]);
   const latest = useRef({ scene, agents, renderer, device, css, text, textK, selectedId, hover, pinned, target, route, sid: s.sid, sp, connectors: s.connectors, main: agents.get('main'), collapse, size, fireG, fireT });
   latest.current = { scene, agents, renderer, device, css, text, textK, selectedId, hover, pinned, target, route, sid: s.sid, sp, connectors: s.connectors, main: agents.get('main'), collapse, size, fireG, fireT };
 
@@ -172,13 +181,17 @@ export function OfficeFloor({ s, plate, collapse = false, renderer, ctxWindow, a
       if (g && overlay.current) {
         g.setTransform(device, 0, 0, device, 0, 0);
         g.imageSmoothingEnabled = false;
+        const playback = dialogueMems.get(sid), line = playback && stepDialogue(playback, document.hidden ? 0 : Math.min(100, t - last));
+        let anchor: SpeechAnchor | undefined;
         const out = renderer.draw(g, { scene, agents, walkers: st.walkers, trips, doors: st.doors, theme: themeOf(sid), selectedId, now: t, serverNow: serverNow(), textK, corner,
+          anchorSpeech: line ? (id, x, feet, height = 37) => { if (id === line.from) anchor = { x, head: feet - height, feet }; } : undefined,
           pets: { cat: catDraw(st.cat!, t, robot.pt), robot, dock: dockOf(scene.layout), charge: chargeAt(route, sid, sNow), food: bowlFood(st.cat!, t) }, couriers, coins: st.coins,
           ambient: { date: new Date(), calm },
           fire: { geom: fireG, fx, soot: sootAt(sNow, st.fire.last) },
         });
         // Smooth's tag (pets.ts catTag) and a Done lounge agent's name show only while the pointer is on them
         syncOverlay(overlay.current, shownLabels(out.labels, hover, CAT_HIT), css, out.bodies, text);
+        if (speechEl.current) syncSpeech(speechEl.current, line ?? null, anchor, css);
         st.hits = out.hits;
         // a pet's hearts over her head, on their own canvas over the text: a desk's agent tag would hide them
         const fg = hearts.current?.getContext('2d'), cat = out.hits.find(h => h.id === CAT_HIT);
@@ -252,7 +265,9 @@ export function OfficeFloor({ s, plate, collapse = false, renderer, ctxWindow, a
       <div className="stage" style={{ width: cssW, height: cssH }}>
         <canvas ref={canvas} className="office" width={size.w * device} height={size.h * device} style={{ width: cssW, height: cssH, cursor: hover === CAT_HIT ? 'pointer' : undefined }} onClick={click}
           onMouseMove={e => setHover(at(e))} onMouseLeave={() => setHover(null)} />
-        <div ref={overlay} className="ov" />
+        <div ref={overlay} className="ov">
+          <div ref={speechEl} className="speech" role="status" hidden><b /><span /><i className="tail" aria-hidden="true" /></div>
+        </div>
         <canvas ref={hearts} className="hearts" width={size.w * device} height={size.h * device} style={{ width: cssW, height: cssH }} />
         {termA && termHit && <Terminal key={termId} a={termA} hit={termHit} scale={css} stageW={cssW} stageH={cssH} pinned={pinned === termId} />}
         {boardHit && <BoardPop done={inDone} cap={doneSeats(l).length} hit={boardHit} scale={css} stageW={cssW} stageH={cssH} now={serverNow()} />}

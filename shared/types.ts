@@ -1,3 +1,5 @@
+import type { TeamUpdate, TeamView } from './team.ts';
+
 // Contract between the server and the browser. Fixed first; the views build on it.
 
 /** One spool line, as hook/fv-hook.sh writes it. */
@@ -24,6 +26,7 @@ export interface HookPayload {
   background?: boolean;
   response_agent_id?: string;
   response_status?: string;
+  team_update?: TeamUpdate;
 }
 
 export type BoardStage = 'queued' | 'running' | 'waiting' | 'verifying' | 'done' | 'failed';
@@ -97,6 +100,7 @@ export interface SessionView {
   connectors: ConnectorCall[];   // main's MCP calls, one per server, oldest first; [] until the first
   hiddenAt: number | null;  // server time its floor was hidden (POST /api/floors/<sid>/hide); null: shown
   ask?: AskView;
+  team?: TeamView;
 }
 
 export interface AskOption { label: string; description?: string }

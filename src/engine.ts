@@ -7,6 +7,7 @@ import { emptyState, reduce, type SessionFacts, type State } from './reducer.ts'
 import { readNew } from './tail.ts';
 import { registry } from './term.ts';
 import { scanTranscript } from './transcript.ts';
+import { TEAM_PREFIX } from './team/state.ts';
 
 /** abandonMs: the spool ticks at each line's ts (the silence abandon of a replay); without it only tick() does.
  *  sessionsDir: Claude Code's session registry; tick() ends a session whose process is gone (endGone). */
@@ -176,7 +177,8 @@ export function createEngine(dirs: EngineDirs): Engine {
         let mtime: number;
         try { mtime = statSync(path).mtimeMs; } catch { continue; }
         const ended = state.sessions.get(sid)?.ended;
-        if (ended ? now - mtime <= ENDED_GRACE_MS : now - mtime < DAY_MS) continue;
+        const shortLived = ended && !sid.startsWith(TEAM_PREFIX);
+        if (shortLived ? now - mtime <= ENDED_GRACE_MS : now - mtime < DAY_MS) continue;
         try { unlinkSync(path); } catch { continue; }
         const tp = state.sessions.get(sid)?.transcriptPath;
         if (tp) {

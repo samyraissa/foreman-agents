@@ -1,10 +1,9 @@
 <h1 align="center">foreman-vision</h1>
 
-<h3 align="center">A live pixel-art office for your Claude Code agents</h3>
+<h3 align="center">A live pixel-art office for Codex, OpenCode, Claude Code, and Google Antigravity</h3>
 
 <div align="center">
 
-![Claude Code only](https://img.shields.io/badge/works%20with-Claude%20Code%20only-d97757?style=flat)
 ![Node](https://img.shields.io/badge/node-%E2%89%A5%2022.18-339933?logo=node.js&logoColor=white&style=flat)
 ![Platforms](https://img.shields.io/badge/platform-macOS%20%7C%20Windows%20(Git%20Bash)-555?style=flat)
 ![Local only](https://img.shields.io/badge/runs-127.0.0.1%20only-0183ff?style=flat)
@@ -13,17 +12,14 @@
 </div>
 
 <div align="center">
-<a href="#quick-start">Quick start</a> • <a href="#what-you-see">What you see</a> • <a href="#how-it-works">How it works</a> • <a href="#foreman-the-orchestrator-skill">foreman skill</a> • <a href="#privacy">Privacy</a> • <a href="#credits">Credits</a>
+<a href="#run-a-team">Run a team</a> • <a href="#quick-start">Claude Code hooks</a> • <a href="#what-you-see">What you see</a> • <a href="#how-it-works">How it works</a> • <a href="#privacy">Privacy</a> • <a href="#credits">Credits</a>
 </div>
 
 <br/>
 
-foreman-vision turns every Claude Code session on your machine into a floor of a tiny office building. The main session sits at the foreman's desk, and each sub-agent it spawns walks in, takes a desk, and types away. When an agent needs your permission or an answer, it walks to the waiting room with a speech balloon over its head. When it finishes, it heads to the Done lounge and sits on the sofa. When it fails, the medics carry it out.
+foreman-vision shows local coding sessions in a pixel-art office. In team mode, Codex, OpenCode, Claude Code, and Google Antigravity can share a goal, exchange messages, and claim work in the same project. Each team run has its own floor, with members, tasks, and recent messages visible in the browser.
 
-It runs in your browser on `127.0.0.1`, reads only what Claude Code already writes on your disk, and sends nothing anywhere.
-
-> [!IMPORTANT]
-> **foreman-vision works only with [Claude Code](https://docs.anthropic.com/en/docs/claude-code) (Anthropic's Claude) for now.** It is built on Claude Code's hook events and its session transcript files. Other coding agents and CLIs (Codex, Gemini CLI, Cursor, …) are not supported yet.
+The dashboard runs on `127.0.0.1`. The original Claude Code integration continues to show standalone sessions and their sub-agents through hooks and transcripts.
 
 <p align="center">
   <img src="docs/media/demo-iso.gif" alt="foreman-vision isometric office: agents work at desks, three wait in the waiting room with balloons, one walks to the Done lounge" width="960">
@@ -48,7 +44,7 @@ It runs in your browser on `127.0.0.1`, reads only what Claude Code already writ
 - **Server-room fire.** When five sub-agents on a floor have each worked for 30 minutes or more, the server room catches fire and the fire brigade comes to put it out.
 - **Agent details with a live terminal.** Click any agent for a pop-up with its details, its last tool call (status, time, a one-line result) and its last five calls on the left, and its terminal on the right. The terminal collapses tool results like the CLI: a click opens one, and an Edit or Write opens as a red/green diff. In a foreman session, when the main agent asks you something (AskUserQuestion), you can answer it from the main agent's pop-up: the terminal's own dialog stays open until one of them answers. Nothing else is ever sent to an agent.
 - **Notifications.** Tab title count, favicon dot, desktop notifications and an optional sound. Clicking a notification jumps to the agent's floor and opens it.
-- **English and Turkish UI.** Pick the language in settings.
+- **English, Turkish, and Brazilian Portuguese UI.** Pick the language in settings.
 - **Respects `prefers-reduced-motion`.** Decorative motion stops; status markers stay.
 
 <table>
@@ -93,9 +89,102 @@ It runs in your browser on `127.0.0.1`, reads only what Claude Code already writ
   <br/><sub>The main agent's pop-up, answering its question (<code>--scenario ask</code>)</sub>
 </p>
 
-## Requirements
+## Run a team
 
-- **[Claude Code](https://docs.anthropic.com/en/docs/claude-code)** installed and in use. foreman-vision has nothing to show without it.
+Install Node.js 22.18 or later, then install the dependencies and start the dashboard from this checkout.
+
+```sh
+npm ci
+node src/cli.ts serve
+```
+
+In a second terminal, start a team against the checkout where it should work.
+
+```sh
+node src/cli.ts team run --project /path/to/project --goal "Add input validation and have another teammate review it"
+```
+
+Codex and OpenCode run by default. Select additional members with `--agents codex,opencode,claude,antigravity`. Install the selected CLIs on PATH and ensure each can run a prompt with its configured provider. The optional flags `--codex-model`, `--opencode-model` (in `provider/model` form), `--claude-model`, and `--antigravity-model` select a model for this run. Without `--project`, the CLI uses the current directory.
+
+Open the dashboard link printed by the command. The **Team activity** panel shows the shared goal, current member states, the task board, and the latest 30 messages. If you set a custom `--spool-dir` or dashboard `--port`, pass the same values to both commands.
+
+- Each member starts in the project directory. The run supplies a temporary `foreman_team` MCP connection to each CLI. Members use `status` to read the board and inbox, `send` for direct or team messages, and `ack` to mark messages handled during a turn.
+- The coordinator publishes the smallest coherent approach, success criteria, and optional `risks` with `plan_publish` before tasks or write delegations begin. Use a direct plan for straightforward changes, link up to three completed `brainstorm` requests when comparing significant alternatives (automatic routing distributes brainstorms across distinct teammates), and pass `revision_reason` or a resolved `war_room_id` if the plan needs to be revised. Teammates record alignment or raise concerns via `plan_consensus` (a `concern` automatically wakes the coordinator to reconcile boundaries). The coordinator defaults to the first selected member for a managed run without `--lead`.
+- Give each task one cohesive outcome, a concrete `acceptance` check, its edit paths, and `after` dependencies when needed. In squad mode, tasks touching overlapping files must be merged or sequenced via `after`; cancel obsolete tasks with `task_cancel`. Owners post live progress via `task_update`, and `status` exposes the live `kanban` board, `peer_activity`, detected task `interferences`, and `consensus` state so every agent sees what teammates are doing and where tasks interact. Finish tasks and successful write delegations with `verification` evidence. For performance work, measure the baseline and the result, and request independent `review` for risky changes. The coordinator stages and commits verified, scoped changes when the user authorizes commits.
+- Escalate real blockers, architectural conflicts, incidents/regressions, or high-impact decisions with `war_room_open`. While a war room is active, new task claims and write delegations pause, live teammates wake to post concise diagnoses or proposals via `war_room_note`, and the coordinator closes it with `war_room_resolve` (optionally updating the squad plan in the same call). Resolved war rooms are archived in project room memory (`--kind war_room`).
+- In the pixel office, the docked **Squad board** shows the brainstormed plan, team consensus status, live 3-column Kanban with owners, progress updates, and detected task interferences, plus a live team radar alongside speech bubbles for messages, requests, replies, consensus updates, and war rooms. Open Team activity for full text, code, or logs.
+- Members use `task_create` and `task_claim` to coordinate edits, then `task_finish` or `task_release` to update ownership. The board rejects overlapping paths claimed by different members in the same run. The harnesses share one checkout, so file ownership depends on members following the board.
+- A new message can wake an available recipient immediately in its existing harness session. Members can also read new messages during an active turn. Runs default to four turns per member, adjustable with `--max-turns` (1–12). The CLI exits with an error if a member fails, work remains open, or messages remain undelivered.
+
+### Autonomous collaboration
+
+Use `--lead claude`, `--lead codex`, `--lead opencode`, or `--lead antigravity` to start one session and keep the other selected tools available on demand. Without a lead, all selected members start as usual. Each member can do the following with the Foreman MCP tools.
+
+- `request_create` sends an `analysis`, `brainstorm`, `review`, or `delegate` request with a brief. Set `to` to pick a teammate, or let Foreman choose an available teammate based on the request type. Send brainstorm requests to different teammates for independent perspectives and synthesize their replies.
+- `request_wait` waits up to 20 seconds for a reply. Keep working or use `request_status` if the request is still pending. A result also wakes an available requester in a managed team. Teammates can open further requests, with cyclic dependencies and exhausted turns rejected.
+- `request_finish` returns a result to the requester using the request ID. Analysis, brainstorming, and review can list project-relative files as references. Delegations use those paths as edit reservations. Release a conflicting task reservation before delegating its files. Each native session runs with its own harness permissions.
+
+The dashboard shows requests, assignees, status, and results under **Peer requests**. The browser rebuilds a run from its on-disk events when it reconnects, including after the dashboard restarts.
+
+### Use an interactive session as the lead
+
+Register the stdio server with the harness you work in. For Claude Code, run this from the target project and use the absolute path to this checkout's CLI.
+
+```sh
+claude mcp add --transport stdio --scope local foreman_team -- node /absolute/path/to/foreman-agents/src/cli.ts team mcp --lead claude --agents claude,codex,opencode
+```
+
+Use the same `team mcp` command in a local stdio MCP configuration for Codex or OpenCode, with `--lead` set to that harness. Add `--project` if the MCP host starts its subprocess outside the project. Model selection flags work for the managed teammates.
+
+Ask the interactive session to use `foreman_team` when it needs a second opinion or someone to take on work. Its peers start automatically and can call each other. The interactive lead can use `request_wait` or `request_status` to collect results during its conversation. Closing the lead session closes its team and cancels in-flight work.
+
+### Project room history
+
+Each project has a local SQLite memory keyed by its resolved directory. New team sessions in the same project and spool share it. The archive starts with new runs and keeps their goals and outcomes, completed tasks, team broadcasts, and notes saved by any teammate. It lives in `.rooms/` under the configured spool and survives the dashboard's 24-hour journal cleanup.
+
+- `memory_search` returns short excerpts ranked by keyword match or ordered by recency. Searches are accent-insensitive and can filter by `kind`, exact project-relative `file`, or neighbors of a `related_to` memory ID. Neighbors share a run, a file, or an explicit link. Use `next_offset` as `offset` to continue. Each JSON page defaults to a budget of 1,800 UTF-8 bytes. Set `budget_bytes` from 1,600 to 6,000.
+- `memory_get` takes an `id` from a search result and returns the full entry, its author, source run, and file paths.
+- `memory_save` takes a `kind` (`decision`, `finding`, or `handoff`), `title`, and concise `summary`. Add `files` to link the note to paths, or up to six existing IDs in `related_to`. Equivalent notes with the same content and paths reuse an ID.
+
+Use the terminal to browse history without starting any agents.
+
+```sh
+node src/cli.ts team history --project /path/to/project --kind run
+node src/cli.ts team history --project /path/to/project --file src/parser.ts --query validation
+node src/cli.ts team history --project /path/to/project --id MEMORY_ID
+```
+
+Memory lookups run locally and on demand. New prompts carry only instructions for retrieving memory. Private messages and direct requests keep their existing delivery and journal behavior.
+
+### Google Antigravity
+
+Install the Antigravity CLI (`agy`) on PATH and sign in once by opening `agy` interactively. Managed Antigravity turns use the official headless stream and resume by conversation ID. Foreman supplies its MCP connection and scoped permission through temporary, per-turn configuration. [Antigravity CLI headless mode](https://antigravity.google/docs/cli/headless/)
+
+```sh
+node src/cli.ts team run --project /path/to/project --lead antigravity --agents antigravity,codex,opencode --goal "Plan the change and request an independent review"
+```
+
+To lead a team from your own Antigravity session, add the following entry to the project's `.agents/mcp_config.json`. Merge it into the existing `mcpServers` object if present. Use absolute paths to the Foreman checkout and target project. [Antigravity MCP configuration](https://antigravity.google/docs/cli/mcp/)
+
+```json
+{
+  "mcpServers": {
+    "foreman_team": {
+      "command": "node",
+      "args": [
+        "/absolute/path/to/foreman-agents/src/cli.ts",
+        "team", "mcp", "--lead", "antigravity",
+        "--agents", "antigravity,codex,opencode",
+        "--project", "/absolute/path/to/project"
+      ]
+    }
+  }
+}
+```
+
+## Claude Code hook requirements
+
+- **[Claude Code](https://docs.anthropic.com/en/docs/claude-code)** installed and in use for passive session monitoring.
 - **Node.js 22.18 or later.** The server runs its TypeScript sources directly, with no compile step.
 - **bash and [jq](https://jqlang.github.io/jq/)** in the shell Claude Code runs hooks in. On Windows that is Git Bash (shipped with Git for Windows); install jq there too.
 - **curl**, for `/foreman-vision start|stop|status` and for the answer hook that lets the pop-up answer the main agent's question (curl comes with Git Bash and macOS), and **git**, only to install from a clone.
@@ -181,6 +270,8 @@ This removes only foreman-vision's own hook entries from `settings.json`, after 
 | Command | What it does |
 |---|---|
 | `node src/cli.ts serve [--port N]` | Serves the UI and the live event stream on `127.0.0.1` (default port 4780). |
+| `node src/cli.ts team run --goal "…"` | Runs harnesses in one project with an MCP task board, mailbox, and live floor. |
+| `node src/cli.ts team history --project PATH` | Searches the project's persistent shared memory as JSON. |
 | `node src/cli.ts simulate [--scenario pixel\|hybrid\|done\|fire\|ask\|team] [--speed X] [--port N]` | Runs a scripted demo in a temporary sandbox. |
 | `node src/cli.ts simulate [x.jsonl ...] [--copies N] [--speed X] [--port N]` | Replays recorded hook sessions in a temporary sandbox, one floor per file and copy; with no file it replays `test/fixtures/*.jsonl`. |
 | `node src/cli.ts install` | Merges the hooks into Claude Code's `settings.json`. Idempotent; writes a `settings.json.fv-backup-<time>` first and stops without writing if the file is not valid JSON. |
@@ -219,7 +310,7 @@ Claude Code ──hook──► fv-hook.sh ──append──► spool/<session>
 2. **Server.** A small `node:http` server tails the spool files, links sub-agents to the calls that spawned them by their ids (no timing guesses), reads token and context use from Claude Code's transcripts, and folds everything through a pure reducer into an in-memory snapshot. There is no database and no history: restart it and it rebuilds the state from the spool.
 3. **Browser.** The UI gets a full snapshot over Server-Sent Events, then throttled updates. All three views draw from the same store; the office is plain Canvas 2D with the text (names, balloons, signs) laid over it as DOM.
 
-Finished sessions fade out and are swept a minute after their last event. Sessions whose Claude Code process died without saying goodbye are detected and closed too.
+Finished hook sessions are swept a minute after their last event. The server detects disappeared Claude Code processes and ends their sessions. Team runs remain on the board for up to 24 hours after their last event.
 
 ## foreman, the orchestrator skill
 
@@ -240,21 +331,21 @@ foreman-vision started as the window into **foreman**, a Claude Code skill that 
 - foreman's waiting reasons (`needs-decision`, `blocked`, `needs-info`, `needs-agent`) become balloons, and the first two notify you;
 - `/foreman on` offers to start foreman-vision and gives you the URL; `/foreman off` offers to stop it, or, while other foreman sessions still use it, to hide only this session's floor (the floor crumbles away).
 
-foreman lives in its own, separate repository: **[ilkemerol/foreman](https://github.com/ilkemerol/foreman)**, with its own install steps. Like foreman-vision, it works only with Claude Code. foreman finds a clone through its hook entry in `settings.json`, and the plugin through `~/.claude/foreman-vision/plugin-root`, which the plugin writes at every session start.
+The foreman skill runs with Claude Code and has its own installation steps. It finds a clone through its hook entry in `settings.json` and a plugin install through `~/.claude/foreman-vision/plugin-root`. [ilkemerol/foreman](https://github.com/ilkemerol/foreman)
 
 ## Privacy
 
 - The server listens on `127.0.0.1` only and rejects requests whose `Host` is not `127.0.0.1` or `localhost` (DNS-rebinding guard).
-- Nothing leaves your machine: no accounts, no telemetry, no external requests at runtime. Every asset is served locally.
+- The dashboard serves every asset locally. Team mode uses each harness's configured model provider, which may receive the goal and project context according to that harness's settings.
 - Hook payloads contain prompts and file paths, so the hook keeps only short, trimmed fields and writes them under your Claude config folder.
 - The transcript endpoint behind the read-only terminal, the floor hide/show endpoints, the answer endpoints and the About endpoint require a custom header that other web pages cannot send without a CORS preflight, and the server sends no CORS headers. File paths are never taken from the browser.
-- The terminal is strictly read-only: foreman-vision never types into an agent. The one thing it sends is your answer to the main agent's open question in a foreman session, from its pop-up, as the answer hook's decision.
-- Spool files are deleted a minute after their session ends, or after 24 hours without a change.
+- The live terminal is read-only. The Claude Code answer form passes a decision to the original answer hook. Team mode sends goals and follow-up messages through the harness CLIs.
+- Team goals, messages, tasks, and response excerpts are stored in the configured spool on disk and shown in the local dashboard. Treat this content like project logs. While the dashboard runs, it sweeps team journals after 24 hours without a change. Original hook sessions keep their existing one-minute end grace.
+- Shared room memory is stored locally in the spool's `.rooms/` directory. Future harness sessions in the same project can read it. Use team broadcasts and saved notes for information intended to be shared.
 
 ## Limitations
 
-- Claude Code only (see above).
-- Live view only: no history, replay or analytics.
+- Standalone session monitoring uses the Claude Code hook integration. Team mode starts its own harness sessions and records the activity it coordinates.
 - It cannot bring a terminal window to the front; notifications take you to the agent in the browser.
 
 ## Development

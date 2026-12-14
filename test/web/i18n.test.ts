@@ -1,19 +1,38 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { getLang, reasonText, t, TEXT, versionText, whyText, type Key } from '../../web/src/logic/i18n.ts';
+import { getLang, LANGUAGES, reasonText, t, teamMemberOutput, TEXT, versionText, whyText, type Key } from '../../web/src/logic/i18n.ts';
 import { gaugeText } from '../../web/src/logic/corner.ts';
 import { ROOMS } from '../../web/src/logic/hybrid.ts';
 import { officeLayout } from '../../web/src/logic/layout.ts';
 import { agent, inLang } from './fake.ts';
+import { took } from '../../web/src/logic/card.ts';
 
 const holes = (s: string) => [...s.matchAll(/\{(\w+)\}/g)].map(m => m[1]).sort().join();
 
-test('TEXT: both languages have the same keys, none empty, the same {params} per key', () => {
-  assert.deepEqual(Object.keys(TEXT.tr).sort(), Object.keys(TEXT.en).sort());
-  for (const k of Object.keys(TEXT.en) as Key[]) {
-    assert.ok(TEXT.en[k] && TEXT.tr[k], k);
-    assert.equal(holes(TEXT.tr[k]), holes(TEXT.en[k]), k);
+test('TEXT: all languages have the same keys, none empty, and the same {params} per key', () => {
+  for (const [lang] of LANGUAGES) {
+    const catalog = TEXT[lang];
+    assert.deepEqual(Object.keys(catalog).sort(), Object.keys(TEXT.en).sort());
+    for (const k of Object.keys(TEXT.en) as Key[]) {
+      assert.ok(catalog[k].trim(), k);
+      assert.equal(holes(catalog[k]), holes(TEXT.en[k]), k);
+    }
   }
+});
+test('Brazilian Portuguese localizes team activity, office signs, and decimal durations', () => {
+  inLang('pt-BR', () => {
+    assert.equal(t('settings.title'), 'Configurações');
+    assert.equal(t('team.title'), 'Atividade da equipe');
+    assert.equal(t('team.state.claimed'), 'Reservado');
+    assert.equal(t('floor.waiting', { n: 2 }), '2 em espera');
+    assert.equal(t('door.wait'), 'Sala de espera');
+    assert.equal(gaugeText(42), 'Ctx. 42%');
+    assert.equal(took(3500), '3,5 s');
+    assert.equal(reasonText({ kind: 'permission', tool: 'Bash', label: 'npm test' }), 'permissão: Bash npm test');
+    const member = { id: 'codex', status: 'failed', turns: 1, output: 'Original output' } as const;
+    assert.equal(teamMemberOutput(member), 'Original output');
+    assert.equal(teamMemberOutput({ ...member, interrupted: true }), 'A execução da equipe terminou antes que este integrante concluísse o trabalho.');
+  });
 });
 test('t: English by default; numbers and names fill in; Turkish after setLang', () => {
   assert.equal(getLang(), 'en');
@@ -34,7 +53,7 @@ test('reasonText: permission is written in the language; notification and note t
   assert.equal(reasonText(mcp), 'permission: Outlook · email_search');   // the readable name, as the office shows it
   assert.equal(inLang('tr', () => reasonText(mcp)), 'izin: Outlook · email_search');
   assert.deepEqual([reasonText({ kind: 'question' }), inLang('tr', () => reasonText({ kind: 'question' }))], ['question', 'soru']);
-  for (const l of ['en', 'tr'] as const) {
+  for (const [l] of LANGUAGES) {
     assert.equal(inLang(l, () => reasonText({ kind: 'notification', text: 'Claude needs your permission to use Bash' })), 'Claude needs your permission to use Bash');
     assert.equal(inLang(l, () => reasonText({ kind: 'note', text: 'needs-info: which file?' })), 'needs-info: which file?');
   }

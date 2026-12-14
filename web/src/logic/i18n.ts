@@ -1,12 +1,15 @@
 import type { AgentView, Reason } from '../../../shared/types.ts';
+import type { TeamMember } from '../../../shared/team.ts';
 import { toolName } from './labels.ts';
+import { ptBR } from './pt-BR.ts';
 
-// ponytail: one language per page, read at call time; a React context if two ever show at once
-export type Lang = 'en' | 'tr';
+export const LANGUAGES = [['en', 'English'], ['tr', 'Türkçe'], ['pt-BR', 'Português (Brasil)']] as const;
+export type Lang = typeof LANGUAGES[number][0];
 
 const en = {
   'close': 'Close',
   'settings.title': 'Settings',
+  'settings.language': 'Language',
   'settings.view': 'View',
   'settings.style': 'Office style',
   'settings.alerts': 'Alerts',
@@ -34,7 +37,66 @@ const en = {
   'zoom.reset': 'Reset',
   'zoom.resetTitle': 'Back to the automatic size',
   'app.waitServer': 'Waiting for the server…',
-  'app.noSession': 'No sessions yet. Run something in Claude Code.',
+  'app.noSession': 'No sessions yet. Start a team run or open a Claude Code session.',
+  'team.title': 'Team activity',
+  'team.name': 'Team',
+  'team.members': 'Members',
+  'team.tasks': 'Tasks',
+  'team.plan': 'Squad plan',
+  'team.planRevision': 'rev {n}',
+  'team.planRisks': 'Risks & focus',
+  'team.planRevisionReason': 'Revised',
+  'team.planning': 'The coordinator is preparing the plan.',
+  'team.planBrainstorm': 'Informed by a brainstorm',
+  'squadBoard.title': 'Squad board',
+  'squadBoard.planning': 'Brainstorm & plan',
+  'squadBoard.brainstorm': 'Brainstorm ideas',
+  'squadBoard.kanban': 'Live Kanban',
+  'squadBoard.radar': 'Live team radar',
+  'team.consensus.title': 'Team consensus',
+  'team.consensus.agreed': 'Agreed',
+  'team.consensus.concern': 'Concern',
+  'team.consensus.pending': 'Pending',
+  'team.consensus.count': 'Consensus {a}/{total}',
+  'team.consensus.concerns': '{n} concern(s)',
+  'team.interference.count': '{n} interference(s)',
+  'team.interference.direct_overlap': 'Overlaps with {who}: {task}',
+  'team.interference.dependency': 'Linked with {who}: {task}',
+  'team.interference.shared_area': 'Shared area with {who}: {task}',
+  'team.progress': 'Progress',
+  'team.unassigned': 'Unassigned',
+  'team.warRoom': 'War room',
+  'team.warRoom.open': 'Active war room',
+  'team.warRoom.resolved': 'Resolved',
+  'team.warRoom.blocker': 'Blocker',
+  'team.warRoom.conflict': 'Conflict',
+  'team.warRoom.incident': 'Incident',
+  'team.warRoom.decision': 'Decision',
+  'team.warRoom.outcome': 'Decision',
+  'team.acceptance': 'Success criteria',
+  'team.dependencies': 'Depends on',
+  'team.verification': 'Verification',
+  'team.requests': 'Peer requests',
+  'team.request.analysis': 'Analysis',
+  'team.request.brainstorm': 'Brainstorm',
+  'team.request.review': 'Review',
+  'team.request.delegate': 'Delegation',
+  'team.messages': 'Messages',
+  'team.noTasks': 'No tasks yet',
+  'team.noMessages': 'No messages yet',
+  'team.everyone': 'Everyone',
+  'team.speechDetails': 'Details in Team activity.',
+  'team.output': 'Latest response',
+  'team.noResponse': 'No response yet',
+  'team.interrupted': 'The team run ended before this member finished.',
+  'team.state.queued': 'Queued',
+  'team.state.working': 'Working',
+  'team.state.idle': 'Available',
+  'team.state.done': 'Done',
+  'team.state.failed': 'Failed',
+  'team.state.open': 'Open',
+  'team.state.claimed': 'Claimed',
+  'team.state.cancelled': 'Cancelled',
   'floor.badge': 'F{n}',
   'floor.waiting': '{n} waiting',
   'floor.noneWaiting': 'none waiting',
@@ -140,7 +202,7 @@ const en = {
   'corner.window': 'Context window',
   'about.title': 'About',
   'about.credits': 'Credits',
-  'about.vision': 'Shows Claude Code sessions and their sub-agents in a live pixel office.',
+  'about.vision': 'Shows agent sessions and team activity in a live pixel office.',
   'about.foreman': 'The main session plans the work, hands it to sub-agents and verifies the result.',
   'about.notInstalled': 'not installed',
   'about.note': 'Not affiliated with or endorsed by Anthropic. Product names and logos on the couriers are trademarks of their owners.',
@@ -155,6 +217,7 @@ export type Key = keyof typeof en;
 const tr: Record<Key, string> = {
   'close': 'Kapat',
   'settings.title': 'Ayarlar',
+  'settings.language': 'Dil',
   'settings.view': 'Görünüm',
   'settings.style': 'Ofis stili',
   'settings.alerts': 'Uyarılar',
@@ -182,7 +245,66 @@ const tr: Record<Key, string> = {
   'zoom.reset': 'Sıfırla',
   'zoom.resetTitle': 'Otomatik boyuta dön',
   'app.waitServer': 'Sunucu bekleniyor…',
-  'app.noSession': "Henüz oturum yok. Claude Code'da bir şey çalıştır.",
+  'app.noSession': "Henüz oturum yok. Bir ekip çalışması başlat veya Claude Code oturumu aç.",
+  'team.title': 'Ekip etkinliği',
+  'team.name': 'Ekip',
+  'team.members': 'Üyeler',
+  'team.tasks': 'Görevler',
+  'team.plan': 'Ekip planı',
+  'team.planRevision': 'rev {n}',
+  'team.planRisks': 'Riskler ve odak',
+  'team.planRevisionReason': 'Güncelleme',
+  'team.planning': 'Koordinatör planı hazırlıyor.',
+  'team.planBrainstorm': 'Beyin fırtınasına dayanıyor',
+  'squadBoard.title': 'Ekip panosu',
+  'squadBoard.planning': 'Beyin fırtınası ve plan',
+  'squadBoard.brainstorm': 'Beyin fırtınası fikirleri',
+  'squadBoard.kanban': 'Canlı Kanban',
+  'squadBoard.radar': 'Canlı ekip radarı',
+  'team.consensus.title': 'Ekip uzlaşısı',
+  'team.consensus.agreed': 'Onayladı',
+  'team.consensus.concern': 'Çekince',
+  'team.consensus.pending': 'Bekliyor',
+  'team.consensus.count': 'Uzlaşı {a}/{total}',
+  'team.consensus.concerns': '{n} çekince',
+  'team.interference.count': '{n} etkileşim',
+  'team.interference.direct_overlap': '{who} ile çakışıyor: {task}',
+  'team.interference.dependency': '{who} ile bağımlı: {task}',
+  'team.interference.shared_area': '{who} ile ortak alan: {task}',
+  'team.progress': 'İlerleme',
+  'team.unassigned': 'Atanmadı',
+  'team.warRoom': 'War room',
+  'team.warRoom.open': 'Aktif war room',
+  'team.warRoom.resolved': 'Çözüldü',
+  'team.warRoom.blocker': 'Engel',
+  'team.warRoom.conflict': 'Çatışma',
+  'team.warRoom.incident': 'Olay',
+  'team.warRoom.decision': 'Karar',
+  'team.warRoom.outcome': 'Karar',
+  'team.acceptance': 'Başarı ölçütleri',
+  'team.dependencies': 'Ön koşullar',
+  'team.verification': 'Doğrulama',
+  'team.requests': 'Ekip istekleri',
+  'team.request.analysis': 'Analiz',
+  'team.request.brainstorm': 'Beyin fırtınası',
+  'team.request.review': 'İnceleme',
+  'team.request.delegate': 'Görev devri',
+  'team.messages': 'Mesajlar',
+  'team.noTasks': 'Henüz görev yok',
+  'team.noMessages': 'Henüz mesaj yok',
+  'team.everyone': 'Herkes',
+  'team.speechDetails': 'Ayrıntılar ekip etkinliğinde.',
+  'team.output': 'Son yanıt',
+  'team.noResponse': 'Henüz yanıt yok',
+  'team.interrupted': 'Ekip çalışması bu üye bitirmeden sona erdi.',
+  'team.state.queued': 'Sırada',
+  'team.state.working': 'Çalışıyor',
+  'team.state.idle': 'Uygun',
+  'team.state.done': 'Tamamlandı',
+  'team.state.failed': 'Başarısız',
+  'team.state.open': 'Açık',
+  'team.state.claimed': 'Üstlenildi',
+  'team.state.cancelled': 'İptal edildi',
   'floor.badge': 'K{n}',
   'floor.waiting': '{n} bekliyor',
   'floor.noneWaiting': 'bekleyen yok',
@@ -288,7 +410,7 @@ const tr: Record<Key, string> = {
   'corner.window': 'Context penceresi',
   'about.title': 'Hakkında',
   'about.credits': 'Emeği geçenler',
-  'about.vision': 'Claude Code oturumlarını ve alt ajanlarını canlı bir piksel ofiste gösterir.',
+  'about.vision': 'Ajan oturumlarını ve ekip etkinliğini canlı bir piksel ofiste gösterir.',
   'about.foreman': 'Ana oturum işi planlar, alt ajanlara dağıtır ve sonucu doğrular.',
   'about.notInstalled': 'kurulu değil',
   'about.note': 'Anthropic ile bağlantılı değildir. Kuryelerdeki ürün adları ve logolar sahiplerinindir.',
@@ -298,7 +420,11 @@ const tr: Record<Key, string> = {
   'about.inspiration': 'İlham',
 };
 
-export const TEXT: { en: Record<Key, string>; tr: Record<Key, string> } = { en, tr };
+export const TEXT: Record<Lang, Record<Key, string>> = { en, tr, 'pt-BR': ptBR };
+
+export function isLang(value: unknown): value is Lang {
+  return typeof value === 'string' && Object.hasOwn(TEXT, value);
+}
 
 let lang: Lang = 'en';
 
@@ -312,6 +438,10 @@ export function setLang(l: Lang): void {
 /** The current language's text; '{name}' takes String(params.name), a hole with no param stays as is. */
 export function t(key: Key, params?: Record<string, string | number>): string {
   return TEXT[lang][key].replace(/\{(\w+)\}/g, (hole, name: string) => params && name in params ? String(params[name]) : hole);
+}
+
+export function teamMemberOutput(member: TeamMember): string {
+  return member.interrupted ? t('team.interrupted') : member.output;
 }
 
 /** A wait reason in the current language; notification and note text is shown as it came. */
