@@ -8,7 +8,7 @@ import { fileURLToPath } from 'node:url';
 import { tempDir } from './helpers.ts';
 import { hookBash } from '../src/install.ts';
 
-const SCRIPT = fileURLToPath(new URL('../bin/fv-server.sh', import.meta.url));
+const SCRIPT = fileURLToPath(new URL('../bin/fa-server.sh', import.meta.url));
 
 const freePort = () => new Promise<number>((resolve, reject) => {
   const s = createServer().once('error', reject).listen(0, '127.0.0.1', () => {
@@ -21,10 +21,10 @@ const listening = (port: number) => new Promise<boolean>(resolve => {
   c.once('connect', () => { c.destroy(); resolve(true); }).once('error', () => resolve(false));
 });
 
-test('fv-server.sh start returns with piped stdout (the server does not hold the pipe), and stop ends it', async () => {
+test('fa-server.sh start returns with piped stdout (the server does not hold the pipe), and stop ends it', async () => {
   const port = await freePort();
-  const cfg = tempDir('fv-server-');
-  writeFileSync(join(cfg, 'foreman-vision.conf'), `port=${port}\n`);
+  const cfg = tempDir('fa-server-');
+  writeFileSync(join(cfg, 'foreman-agents.conf'), `port=${port}\n`);
   const env = { ...process.env, CLAUDE_CONFIG_DIR: cfg.replaceAll('\\', '/'), CLAUDE_CODE_SESSION_ID: '' };
   const run = (cmd: string) => spawnSync(hookBash(), [SCRIPT, cmd], { env, encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'], timeout: 20_000 });
   try {
@@ -37,7 +37,7 @@ test('fv-server.sh start returns with piped stdout (the server does not hold the
       child.once('close', c => { clearTimeout(t); resolve(c); });
     });
     assert.deepEqual([code, out], [0, `http://127.0.0.1:${port}/\n`]);
-    assert.equal(run('stop').stdout, 'foreman-vision: stopped\n');
+    assert.equal(run('stop').stdout, 'foreman-agents: stopped\n');
     assert.equal(await listening(port), false);
   } finally {
     run('stop');

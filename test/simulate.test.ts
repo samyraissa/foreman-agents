@@ -30,7 +30,7 @@ test('simulate: a non-numeric --speed or --copies is a clear error before anythi
 });
 
 test('place: spool lines get the sandbox session, board snapshots become files', () => {
-  const root = tempDir('fv-sim-');
+  const root = tempDir('fa-sim-');
   sandbox(root, 'sim0-x', join(root, 'none.jsonl'));
   place(root, 'sim0-x', { ts: 1, event: 'SessionStart', payload: { session_id: 'orig', cwd: '/w' } }, 42);
   place(root, 'sim0-x', { ts: 2, event: '__board', payload: { session_id: 'orig', text: '1\t-\tx\tj\tqueued\t\n' } }, 43);
@@ -42,7 +42,7 @@ test('place: spool lines get the sandbox session, board snapshots become files',
 });
 
 test('place: a "__usage" line appends an assistant message carrying that context to the main transcript', () => {
-  const root = tempDir('fv-sim-');
+  const root = tempDir('fa-sim-');
   sandbox(root, 'sim0-x');
   place(root, 'sim0-x', { ts: 1, event: '__usage', payload: { session_id: 'orig', used: 130_000 } }, 42);
   const lines = readFileSync(join(root, 'projects', 'sim0-x.jsonl'), 'utf8').trim().split('\n');
@@ -51,7 +51,7 @@ test('place: a "__usage" line appends an assistant message carrying that context
 });
 
 test('place: an "__agentOut" line appends an assistant message whose usage totals that many tokens to the sub-agent\'s transcript', () => {
-  const root = tempDir('fv-sim-');
+  const root = tempDir('fa-sim-');
   sandbox(root, 'sim0-x');
   for (const out of [12_000, 30_000]) place(root, 'sim0-x', { ts: 42, event: '__agentOut', payload: { session_id: 'orig', agent_id: 'a1', out } }, 42);
   const lines = readFileSync(join(root, 'projects', 'sim0-x', 'subagents', 'agent-a1.jsonl'), 'utf8').trim().split('\n');
@@ -60,7 +60,7 @@ test('place: an "__agentOut" line appends an assistant message whose usage total
 });
 
 test('place: an "__end" line deletes the board and the mode, as foreman-state.sh end does', () => {
-  const root = tempDir('fv-sim-');
+  const root = tempDir('fa-sim-');
   sandbox(root, 'sim0-x');
   place(root, 'sim0-x', { ts: 1, event: '__board', payload: { session_id: 'orig', text: '1\t-\tx\tj\tqueued\t\n' } }, 42);
   place(root, 'sim0-x', { ts: 2, event: '__end', payload: { session_id: 'orig' } }, 43);
@@ -69,7 +69,7 @@ test('place: an "__end" line deletes the board and the mode, as foreman-state.sh
 });
 
 test('place: tool hooks also write the call and its result to that agent\'s transcript, for the pop-up terminal', () => {
-  const root = tempDir('fv-sim-');
+  const root = tempDir('fa-sim-');
   sandbox(root, 'sim0-x');
   const p = { session_id: 'orig', agent_id: 'a1', tool_name: 'Bash', tool_use_id: 't1', label: 'npm test' };
   place(root, 'sim0-x', { ts: 1, event: 'PreToolUse', payload: p }, 42);
@@ -283,8 +283,8 @@ const lastOf = (f: string) => JSON.parse(readFileSync(f, 'utf8').trim().split('\
 const lastResult = (root: string, sid: string) => lastOf(join(root, 'projects', `${sid}.jsonl`)).message.content.find((b: { type: string }) => b.type === 'tool_result').content;
 const lastSpool = (root: string, sid: string) => { const l = lastOf(join(root, 'spool', `${sid}.jsonl`)); return [l.event, l.payload.tool_name]; };
 
-test('askLine: the question waits on the server as fv-ask.sh would; the pop-up\'s answer is written back as Claude Code would; a terminal answer is a PostToolUse and no decision', { timeout: 20_000 }, async () => {
-  const root = tempDir('fv-sim-');
+test('askLine: the question waits on the server as fa-ask.sh would; the pop-up\'s answer is written back as Claude Code would; a terminal answer is a PostToolUse and no decision', { timeout: 20_000 }, async () => {
+  const root = tempDir('fa-sim-');
   sandbox(root, 'k1');
   writeFileSync(join(root, 'state', 'active-k1'), 'on');
   place(root, 'k1', { ts: 0, event: 'SessionStart', payload: { session_id: 'k1' } }, Date.now());
@@ -295,7 +295,7 @@ test('askLine: the question waits on the server as fv-ask.sh would; the pop-up\'
     const asked = askLine(root, 'k1', { ts: 0, event: '__ask', payload: { session_id: 'k1', tool_use_id: 'q1', questions: [Q] } }, port);
     let ask;
     while (!(ask = (await next()).sessions.find(x => x.sid === 'k1')?.ask));
-    const r = await fetch(`http://127.0.0.1:${port}/api/ask/${ask.id}`, { method: 'POST', headers: { 'X-Foreman-Vision': '1' }, body: JSON.stringify({ answers: { 'Which color?': 'Blue' } }) });
+    const r = await fetch(`http://127.0.0.1:${port}/api/ask/${ask.id}`, { method: 'POST', headers: { 'X-Foreman-Agents': '1' }, body: JSON.stringify({ answers: { 'Which color?': 'Blue' } }) });
     assert.equal(r.status, 204);
     assert.equal(await asked, 200);
     assert.equal(lastResult(root, 'k1'), 'Your questions have been answered: "Which color?"="Blue". You can now continue with these answers in mind.');

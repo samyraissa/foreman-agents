@@ -11,8 +11,8 @@ export const EVENTS = ['SessionStart', 'SessionEnd', 'UserPromptSubmit', 'PreToo
   'Notification', 'Stop', 'SubagentStart', 'SubagentStop', 'PermissionRequest'] as const;
 const TOOL_EVENTS = new Set<string>(['PreToolUse', 'PostToolUse', 'PostToolUseFailure', 'PermissionRequest']);
 /** Our entries are recognized by the script name, never by position: exactly the command hookCommand writes. */
-const MARK = /^bash "[^"]*\/fv-(spike-hook|hook|ask)\.sh" "[^"]*"$/;
-/** The answer hook waits this long for the pop-up; hook/fv-ask.sh's curl gives up with it (hook/hooks.json repeats it). */
+const MARK = /^bash "[^"]*\/fa-(hook|ask)\.sh" "[^"]*"$/;
+/** The answer hook waits this long for the pop-up; hook/fa-ask.sh's curl gives up with it (hook/hooks.json repeats it). */
 export const ASK_TIMEOUT_S = 3600;
 
 export const isOurs = (h: HookCmd) => typeof h.command === 'string' && MARK.test(h.command);
@@ -70,7 +70,7 @@ function rewrite(path: string, change: (s: Settings) => Settings, now: number): 
   const after = change(before);
   if (JSON.stringify(after) === JSON.stringify(before)) return 'no change';
   let backup = '';
-  if (existsSync(path)) { backup = `${path}.fv-backup-${now}`; copyFileSync(path, backup); }
+  if (existsSync(path)) { backup = `${path}.fa-backup-${now}`; copyFileSync(path, backup); }
   writeFileSync(path, JSON.stringify(after, null, 2) + '\n');
   return backup ? `written, backup: ${backup}` : 'written';
 }
@@ -96,9 +96,9 @@ export function doctor(cfg: Config): string {
   try {
     const s: Settings = JSON.parse(readFileSync(cfg.settingsPath, 'utf8').replace(/^\uFEFF/, ''));
     installed = EVENTS.filter(ev => (s.hooks?.[ev] ?? []).some(g => (g.hooks ?? []).some(isOurs))).length;
-    ask = (s.hooks?.PermissionRequest ?? []).some(g => g.matcher === 'AskUserQuestion' && (g.hooks ?? []).some(h => isOurs(h) && h.command!.includes('/fv-ask.sh"')));
+    ask = (s.hooks?.PermissionRequest ?? []).some(g => g.matcher === 'AskUserQuestion' && (g.hooks ?? []).some(h => isOurs(h) && h.command!.includes('/fa-ask.sh"')));
     // shortcut: user-scope plugins only (`claude plugin install` default); a project-scope install is not seen
-    plugin = Object.entries((s.enabledPlugins ?? {}) as Record<string, unknown>).find(([id]) => id.startsWith('foreman-vision@'));
+    plugin = Object.entries((s.enabledPlugins ?? {}) as Record<string, unknown>).find(([id]) => id.startsWith('foreman-agents@'));
   } catch { /* reported as 0 below */ }
   let root = '';
   try { root = readFileSync(cfg.pluginRootFile ?? '', 'utf8').trim(); } catch { /* not written yet */ }
@@ -109,7 +109,7 @@ export function doctor(cfg: Config): string {
     `curl (${bash}): ${curl.status === 0 ? curl.stdout.split(/\s+/).slice(0, 2).join(' ') : `MISSING — ${NO_ANSWER}`}`,
     !plugin ? 'plugin: not installed'
       : !on ? `plugin: ${plugin[0]} disabled`
-      : root && existsSync(join(root, 'hook', 'fv-hook.sh')) ? `plugin: ${plugin[0]} enabled, folder ${root}`
+      : root && existsSync(join(root, 'hook', 'fa-hook.sh')) ? `plugin: ${plugin[0]} enabled, folder ${root}`
       : `plugin: ${plugin[0]} enabled, folder not recorded yet (start a Claude Code session)`,
     on && installed === 0 ? `hook entries: none in ${cfg.settingsPath}; the plugin brings its own`
       : `hook entries: ${installed}/${EVENTS.length} events (${cfg.settingsPath})`,

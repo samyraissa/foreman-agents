@@ -28,7 +28,7 @@ export function AskForm({ ask }: { ask: AskView }) {
     setBusy(true);
     setFailed(false);
     try {
-      const r = await fetch('/api/ask/' + ask.id, { method: 'POST', headers: { 'X-Foreman-Vision': '1', 'content-type': 'application/json' }, body: JSON.stringify({ answers: a }) });
+      const r = await fetch('/api/ask/' + ask.id, { method: 'POST', headers: { 'X-Foreman-Agents': '1', 'content-type': 'application/json' }, body: JSON.stringify({ answers: a }) });
       if (r.status === 204 || r.status === 404) { keep(ask.id, null); return; }   // stays disabled until the snapshot takes it away
     } catch { /* the server away: try again */ }
     setFailed(true);

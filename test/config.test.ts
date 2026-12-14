@@ -11,17 +11,17 @@ test('CLI flag > conf file > default', () => {
   const base = tempDir('fv-conf-');
   const env = { CLAUDE_CONFIG_DIR: base };
   assert.deepEqual(loadConfig([], env), {
-    port: 4780, abandonMs: 600_000,
-    spoolDir: join(base, 'foreman-vision', 'spool'),
+    port: 4790, abandonMs: 600_000,
+    spoolDir: join(base, 'foreman-agents', 'spool'),
     stateDir: join(base, 'foreman', 'state'),
     settingsPath: join(base, 'settings.json'),
     sessionsDir: join(base, 'sessions'),
-    pluginRootFile: join(base, 'foreman-vision', 'plugin-root'),
-    portFile: join(base, 'foreman-vision', 'port'),
+    pluginRootFile: join(base, 'foreman-agents', 'plugin-root'),
+    portFile: join(base, 'foreman-agents', 'port'),
     foremanSkill: join(base, 'skills', 'foreman', 'SKILL.md'),
     pluginsFile: join(base, 'plugins', 'installed_plugins.json'),
   });
-  writeFileSync(join(base, 'foreman-vision.conf'), '# comment\nport = 5000\r\nabandon-minutes=2\n');
+  writeFileSync(join(base, 'foreman-agents.conf'), '# comment\nport = 5000\r\nabandon-minutes=2\n');
   assert.equal(loadConfig([], env).port, 5000);
   assert.equal(loadConfig([], env).abandonMs, 120_000);
   assert.equal(loadConfig(['--port', '6000'], env).port, 6000);
@@ -41,9 +41,9 @@ test('a flag given as the last argument with no value is an error, not the defau
   assert.throws(() => loadConfig(['serve', '--port'], env), { message: 'missing value for --port' });
 });
 
-test('vite dev proxy targets the port from foreman-vision.conf, not a fixed 4780', async () => {
+test('vite dev proxy targets the port from foreman-agents.conf, not a fixed 4790', async () => {
   const base = tempDir('fv-conf-');
-  writeFileSync(join(base, 'foreman-vision.conf'), 'port=4791\n');
+  writeFileSync(join(base, 'foreman-agents.conf'), 'port=4791\n');
   const old = process.env.CLAUDE_CONFIG_DIR;
   process.env.CLAUDE_CONFIG_DIR = base;
   try {
@@ -54,11 +54,11 @@ test('vite dev proxy targets the port from foreman-vision.conf, not a fixed 4780
   }
 });
 
-test('vite dev proxy: FV_PORT wins over foreman-vision.conf, for serve --port N', async () => {
+test('vite dev proxy: FA_PORT wins over foreman-agents.conf, for serve --port N', async () => {
   const base = tempDir('fv-conf-');
-  writeFileSync(join(base, 'foreman-vision.conf'), 'port=4791\n');
-  const old = { CLAUDE_CONFIG_DIR: process.env.CLAUDE_CONFIG_DIR, FV_PORT: process.env.FV_PORT };
-  Object.assign(process.env, { CLAUDE_CONFIG_DIR: base, FV_PORT: '4792' });
+  writeFileSync(join(base, 'foreman-agents.conf'), 'port=4791\n');
+  const old = { CLAUDE_CONFIG_DIR: process.env.CLAUDE_CONFIG_DIR, FA_PORT: process.env.FA_PORT };
+  Object.assign(process.env, { CLAUDE_CONFIG_DIR: base, FA_PORT: '4792' });
   try {
     const fresh = '../web/vite.config.ts?fv-port';   // a fresh copy: the import above is cached
     const { default: vite } = await import(fresh) as typeof import('../web/vite.config.ts');

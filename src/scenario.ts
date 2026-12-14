@@ -234,9 +234,9 @@ export function pixelScenario(): ScriptFloor[] {
   }
 
   return [
-    { sid: 'sim-pixel-a', cwd: '/w/foreman-vision', startAt: 0, foreman: true, lines: a.lines(), metas: { 'a-new': 'T8' } },
+    { sid: 'sim-pixel-a', cwd: '/w/foreman-agents', startAt: 0, foreman: true, lines: a.lines(), metas: { 'a-new': 'T8' } },
     { sid: 'sim-pixel-b', cwd: '/w/notes', startAt: 20_000, foreman: false, lines: b.lines(), metas: { 'b-explore': 'B1' } },
-    { sid: 'sim-pixel-c', cwd: '/w/foreman-vision', startAt: 60_000, foreman: true, lines: c.lines(), metas: {} },
+    { sid: 'sim-pixel-c', cwd: '/w/foreman-agents', startAt: 60_000, foreman: true, lines: c.lines(), metas: {} },
     { sid: 'sim-pixel-d', cwd: '/w/cleanup', startAt: 90_000, foreman: true, lines: d.lines(), metas: {} },
     { sid: 'sim-pixel-e', cwd: '/w/cat', startAt: 95_000, foreman: false, lines: e.lines(), metas: {} },
   ];
@@ -260,7 +260,7 @@ export function doneScenario(): ScriptFloor[] {
     a.stop(id, end);
     a.board(end, [[n, 'done']]);
   }
-  return [{ sid: 'sim-done', cwd: '/w/foreman-vision', startAt: 0, foreman: true, lines: a.lines(), metas: {} }];
+  return [{ sid: 'sim-done', cwd: '/w/foreman-agents', startAt: 0, foreman: true, lines: a.lines(), metas: {} }];
 }
 
 /** Team seating: one foreman floor; four marketing:* and three general-purpose from the start, three caveman:* at 10 s,
@@ -285,7 +285,7 @@ export function teamScenario(): ScriptFloor[] {
     a.loop(id, at, end);
     if (end < LOOP_END) { a.stop(id, end); a.board(end, [[n, 'done']]); }
   });
-  return [{ sid: 'sim-team', cwd: '/w/foreman-vision', startAt: 0, foreman: true, lines: a.lines(), metas: {} }];
+  return [{ sid: 'sim-team', cwd: '/w/foreman-agents', startAt: 0, foreman: true, lines: a.lines(), metas: {} }];
 }
 
 /** `from` (main when null) calls Agent at `at`; agent `id` starts 300 ms later and the call returns bound to it. */
@@ -355,7 +355,7 @@ export function hybridScenario(): ScriptFloor[] {
   }
 
   return [
-    { sid: 'sim-hybrid-a', cwd: '/w/foreman-vision', startAt: 0, foreman: true, lines: a.lines(), metas: {} },
+    { sid: 'sim-hybrid-a', cwd: '/w/foreman-agents', startAt: 0, foreman: true, lines: a.lines(), metas: {} },
     { sid: 'sim-hybrid-b', cwd: '/w/notes', startAt: 2000, foreman: false, lines: b.lines(), metas: {} },
     { sid: 'sim-hybrid-c', cwd: '/w/long-session', startAt: 4000, foreman: false, lines: c.lines(), metas: {} },
   ];
@@ -382,7 +382,7 @@ export function fireScenario(): ScriptFloor[] {
     return { sid, cwd, startAt: 0, foreman: true, lines: s.lines(), metas: {} };
   };
   return [
-    floor('sim-fire', '/w/foreman-vision', [44 * M, 39 * M, 35 * M, 32 * M, at30(FIRE_AT), 18 * M, at30(FIRE_REFORM)], FIRE_BREAK),
+    floor('sim-fire', '/w/foreman-agents', [44 * M, 39 * M, 35 * M, 32 * M, at30(FIRE_AT), 18 * M, at30(FIRE_REFORM)], FIRE_BREAK),
     floor('sim-fire-b', '/w/notes', [41 * M, 37 * M, 33 * M, 31 * M, at30(FIRE_B_AT)]),
   ];
 }
@@ -402,7 +402,7 @@ export function askScenario(): ScriptFloor[] {
   call(a, 500, 1000, 'Bash', 'npm test');
   call(a, 1600, 100, 'Read', 'web/src/components/DetailPanel.tsx');
   call(a, 1800, 100, 'Edit', 'web/src/logic/iso.ts');
-  call(a, 2000, 2100, 'Bash', 'git push', 'PostToolUseFailure', 'To github.com:fv/foreman-vision.git\n ! [rejected]        main -> main (fetch first)\nerror: failed to push some refs');
+  call(a, 2000, 2100, 'Bash', 'git push', 'PostToolUseFailure', 'To github.com:fv/foreman-agents.git\n ! [rejected]        main -> main (fetch first)\nerror: failed to push some refs');
   call(a, 4500, 5000, 'Bash', 'npm run build');
   call(a, 4500, 5000, 'Read', 'README.md');
   a.add(10_000, '__ask', { tool_use_id: 'ask-main', questions: [
@@ -426,7 +426,7 @@ export function askScenario(): ScriptFloor[] {
   c.add(2000, '__ask', { tool_use_id: 'ask-c', terminal: 15_000, questions: one('Delete the old branches?', 'Delete', 'Keep them') });
 
   return [
-    { sid: 'sim-ask-a', cwd: '/w/foreman-vision', startAt: 0, foreman: true, lines: a.lines(), metas: {} },
+    { sid: 'sim-ask-a', cwd: '/w/foreman-agents', startAt: 0, foreman: true, lines: a.lines(), metas: {} },
     { sid: 'sim-ask-b', cwd: '/w/notes', startAt: 2000, foreman: false, lines: b.lines(), metas: {} },
     { sid: 'sim-ask-c', cwd: '/w/cleanup', startAt: 4000, foreman: true, lines: c.lines(), metas: {} },
   ];

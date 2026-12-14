@@ -17,7 +17,7 @@ try {
       process.on('exit', writePortFile(cfg.portFile!, port));
       // a signal skips 'exit' unless handled
       for (const sig of ['SIGINT', 'SIGTERM', 'SIGHUP'] as const) process.on(sig, () => process.exit());
-      console.log(`foreman-vision: http://127.0.0.1:${port}/`);
+      console.log(`foreman-agents: http://127.0.0.1:${port}/`);
       if (!existsSync(join(WEB_DIR, 'index.html'))) console.log('warning: web/dist missing, run npm run build first for the UI');
       break;
     }
@@ -30,8 +30,8 @@ try {
       break;
     }
     case 'install': {
-      const hook = repoFile('hook/fv-hook.sh');
-      console.log(install(cfg.settingsPath, hookCommand(hook, cfg.spoolDir), hookCommand(repoFile('hook/fv-ask.sh'), cfg.portFile!)));
+      const hook = repoFile('hook/fa-hook.sh');
+      console.log(install(cfg.settingsPath, hookCommand(hook, cfg.spoolDir), hookCommand(repoFile('hook/fa-ask.sh'), cfg.portFile!)));
       console.log('restart any open Claude Code sessions: they do not pick up hooks added while they run');
       break;
     }

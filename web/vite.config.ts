@@ -4,8 +4,8 @@ import { defineConfig } from 'vite';
 import { loadConfig } from '../src/config.ts';
 import { webSourcesHash } from '../src/dist-stamp.ts';
 
-// the server's port: FV_PORT for `serve --port N`, else as `serve` without --port picks it (foreman-vision.conf, else 4780)
-const { port } = loadConfig(process.env.FV_PORT ? ['--port', process.env.FV_PORT] : []);
+// the server's port: FA_PORT for `serve --port N`, else as `serve` without --port picks it (foreman-agents.conf, else 4790)
+const { port } = loadConfig(process.env.FA_PORT ? ['--port', process.env.FA_PORT] : []);
 
 export default defineConfig({
   root: fileURLToPath(new URL('.', import.meta.url)),

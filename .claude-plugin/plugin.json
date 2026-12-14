@@ -1,10 +1,11 @@
 {
-  "name": "foreman-vision",
-  "description": "Live browser view for Claude Code: each session is a floor of a pixel-art office, each subagent a worker at a desk. Companion to foreman.",
-  "author": { "name": "İlkem Erol" },
+  "name": "foreman-agents",
+  "version": "0.2.0",
+  "description": "Live browser office for coding agents: Claude Code sessions and sub-agents as pixel-art floors, plus team mode for Codex, OpenCode, Claude Code and Antigravity.",
+  "author": { "name": "Samyr" },
   "license": "MIT",
   "homepage": "https://github.com/samyraissa/foreman-agents",
   "repository": "https://github.com/samyraissa/foreman-agents",
-  "keywords": ["visualization", "subagents", "hooks", "pixel-art", "dashboard"],
+  "keywords": ["visualization", "subagents", "hooks", "pixel-art", "dashboard", "multi-agent"],
   "hooks": "./hook/hooks.json"
 }

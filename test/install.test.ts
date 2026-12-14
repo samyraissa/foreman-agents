@@ -7,8 +7,8 @@ import { tempDir } from './helpers.ts';
 import { fileURLToPath } from 'node:url';
 import { addHooks, doctor, EVENTS, hookBash, hookCommand, install, isOurs, removeHooks, uninstall } from '../src/install.ts';
 
-const CMD = 'bash "/repo/hook/fv-hook.sh" "/h/.claude/foreman-vision/spool"';
-const ASK = 'bash "/repo/hook/fv-ask.sh" "/h/.claude/foreman-vision/port"';
+const CMD = 'bash "/repo/hook/fa-hook.sh" "/h/.claude/foreman-agents/spool"';
+const ASK = 'bash "/repo/hook/fa-ask.sh" "/h/.claude/foreman-agents/port"';
 const theirs = () => ({
   model: 'opus',
   hooks: {
@@ -30,7 +30,7 @@ test('addHooks is idempotent and replaces an old command path', () => {
   const once = addHooks(theirs(), CMD, ASK);
   assert.deepEqual(addHooks(once, CMD, ASK), once);
   const moved = addHooks(once, CMD.replace('/repo/', '/new/'), ASK);
-  assert.equal(moved.hooks!.Stop.filter(g => g.hooks.some(h => h.command?.includes('fv-hook'))).length, 1);
+  assert.equal(moved.hooks!.Stop.filter(g => g.hooks.some(h => h.command?.includes('fa-hook'))).length, 1);
 });
 
 test('addHooks: PermissionRequest also gets the answer hook for AskUserQuestion with a 3600 s timeout, before our spool group; removeHooks takes it off', () => {
@@ -50,10 +50,12 @@ test('removeHooks undoes addHooks and keeps foreign hooks in a mixed group', () 
 });
 
 test('removeHooks takes only the command hookCommand writes, not one that merely mentions the script name', () => {
-  const foreign = ['bash "/x/my-fv-hook.sh" "/s"', 'bash "/x/fv-hook.sh.bak" "/s"', 'echo fv-hook.sh', 'bash "/x/fv-hook.sh" "/s" && rm -rf /tmp/x', 'node fv-spike-hook.sh'];
+  const foreign = ['bash "/x/my-fa-hook.sh" "/s"', 'bash "/x/fa-hook.sh.bak" "/s"', 'echo fa-hook.sh', 'bash "/x/fa-hook.sh" "/s" && rm -rf /tmp/x', 'node fv-spike-hook.sh',
+    // the original foreman-vision's clone install: a separate plugin, never ours to replace
+    'bash "/x/foreman-vision-pub/hook/fv-hook.sh" "/s"', 'bash "/x/foreman-vision-pub/hook/fv-ask.sh" "/p"', 'bash "/x/spike/fv-spike-hook.sh" "/s"'];
   const s = { hooks: { Stop: foreign.map(command => ({ hooks: [{ type: 'command', command }] })) } };
   assert.deepEqual(removeHooks(s), s);
-  for (const cmd of [CMD, hookCommand('C:\\r\\spike\\fv-spike-hook.sh', 'C:\\h\\spool')])
+  for (const cmd of [CMD, ASK, hookCommand('C:\\r\\hook\\fa-hook.sh', 'C:\\h\\spool')])
     assert.deepEqual(removeHooks({ hooks: { Stop: [{ hooks: [{ type: 'command', command: cmd }] }] } }), {});
 });
 
@@ -74,7 +76,7 @@ test('hookBash: on Windows, Git Bash even when System32 (WSL bash) comes first i
 });
 
 test('hookCommand uses forward slashes for Git Bash', () => {
-  assert.equal(hookCommand('C:\\r\\hook\\fv-hook.sh', 'C:\\h\\spool'), 'bash "C:/r/hook/fv-hook.sh" "C:/h/spool"');
+  assert.equal(hookCommand('C:\\r\\hook\\fa-hook.sh', 'C:\\h\\spool'), 'bash "C:/r/hook/fa-hook.sh" "C:/h/spool"');
 });
 
 test('install: backup then merge; second run writes nothing; uninstall restores', () => {
@@ -82,9 +84,9 @@ test('install: backup then merge; second run writes nothing; uninstall restores'
   const path = join(dir, 'settings.json');
   writeFileSync(path, JSON.stringify(theirs(), null, 2));
   assert.match(install(path, CMD, ASK, 1), /backup/);
-  assert.ok(existsSync(`${path}.fv-backup-1`));
+  assert.ok(existsSync(`${path}.fa-backup-1`));
   assert.equal(install(path, CMD, ASK, 2), 'no change');
-  assert.equal(existsSync(`${path}.fv-backup-2`), false);
+  assert.equal(existsSync(`${path}.fa-backup-2`), false);
   uninstall(path, 3);
   assert.deepEqual(JSON.parse(readFileSync(path, 'utf8')), theirs());
 });
@@ -124,18 +126,18 @@ test('doctor: reports the plugin and the folder it recorded, and warns when sett
   const cfg = { port: 0, abandonMs: 1, spoolDir: join(dir, 'spool'), stateDir: dir, settingsPath, pluginRootFile };
   const lines = () => doctor(cfg).split('\n').slice(2, -1);   // without the jq, curl and spool lines
   const answer = 'answer hook (PermissionRequest · AskUserQuestion): ';
-  const plugin = (on: boolean, s = {}) => writeFileSync(settingsPath, JSON.stringify({ ...s, enabledPlugins: { 'other@x': true, 'foreman-vision@foreman-vision': on } }));
+  const plugin = (on: boolean, s = {}) => writeFileSync(settingsPath, JSON.stringify({ ...s, enabledPlugins: { 'other@x': true, 'foreman-agents@foreman-agents': on } }));
 
   writeFileSync(settingsPath, JSON.stringify(addHooks({}, CMD, ASK)));
   assert.deepEqual(lines(), ['plugin: not installed', `hook entries: 11/11 events (${settingsPath})`, answer + 'installed']);
   plugin(true);
-  assert.deepEqual(lines(), ['plugin: foreman-vision@foreman-vision enabled, folder not recorded yet (start a Claude Code session)',
+  assert.deepEqual(lines(), ['plugin: foreman-agents@foreman-agents enabled, folder not recorded yet (start a Claude Code session)',
     `hook entries: none in ${settingsPath}; the plugin brings its own`, answer + 'from the plugin']);
-  const root = fileURLToPath(new URL('..', import.meta.url));   // has hook/fv-hook.sh
+  const root = fileURLToPath(new URL('..', import.meta.url));   // has hook/fa-hook.sh
   writeFileSync(pluginRootFile, root);
-  assert.equal(lines()[0], `plugin: foreman-vision@foreman-vision enabled, folder ${root.trim()}`);
+  assert.equal(lines()[0], `plugin: foreman-agents@foreman-agents enabled, folder ${root.trim()}`);
   plugin(true, addHooks({}, CMD, ASK));
   assert.match(lines()[3], /^WARNING: the plugin and the settings.json hook entries are both active/);
   plugin(false, addHooks({}, CMD, ASK));
-  assert.deepEqual(lines(), ['plugin: foreman-vision@foreman-vision disabled', `hook entries: 11/11 events (${settingsPath})`, answer + 'installed']);
+  assert.deepEqual(lines(), ['plugin: foreman-agents@foreman-agents disabled', `hook entries: 11/11 events (${settingsPath})`, answer + 'installed']);
 });
