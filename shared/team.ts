@@ -2,12 +2,36 @@ export const HARNESSES = ['codex', 'opencode', 'claude', 'antigravity'] as const
 export type Harness = typeof HARNESSES[number];
 export type MemberStatus = 'queued' | 'working' | 'idle' | 'done' | 'failed';
 
+/** How much model a turn gets: light for inbox follow-ups, standard for building and reviewing, deep for planning and synthesis. */
+export const TIERS = ['light', 'standard', 'deep'] as const;
+export type Tier = typeof TIERS[number];
+
+/** Tokens a member's turns used. input counts every prompt token, cached the part read from the provider's prompt cache. */
+export interface TokenUsage { input: number; cached: number; cacheWrite: number; output: number; costUsd?: number }
+
+const tokenCount = (n: number) => (n < 1000 ? String(n) : n < 1_000_000 ? `${(n / 1000).toFixed(1)}k` : `${(n / 1_000_000).toFixed(1)}M`);
+
+/** Display figures for token usage: compact counts, the cached share of input in percent, and cost when known. */
+export function usageFigures(u: TokenUsage) {
+  return {
+    input: tokenCount(u.input),
+    cached: u.input ? Math.round((u.cached / u.input) * 100) : 0,
+    output: tokenCount(u.output),
+    cost: u.costUsd === undefined ? '' : `$${u.costUsd.toFixed(u.costUsd >= 1 ? 2 : 4)}`,
+  };
+}
+
+/** The model the router picked for a member's latest turn, and why. model is undefined when the harness keeps its own default. */
+export interface MemberRoute { tier: Tier; model?: string; reason: string }
+
 export interface TeamMember {
   id: Harness;
   status: MemberStatus;
   turns: number;
   output: string;
   interrupted?: true;
+  route?: MemberRoute;
+  usage?: TokenUsage;
 }
 
 export interface TeamMessage {
@@ -46,6 +70,8 @@ export interface TeamRequest {
   status: RequestStatus;
   result: string;
   verification?: string;
+  /** Set when the result was reused from an earlier identical request on unchanged files. */
+  cachedFrom?: string;
 }
 
 export const CONSENSUS_STATUSES = ['agreed', 'concern'] as const;

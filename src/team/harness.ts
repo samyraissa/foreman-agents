@@ -5,6 +5,8 @@ import { createInterface } from 'node:readline';
 import type { Harness } from '../../shared/team.ts';
 import type { TeamResult, TeamTurn } from './run.ts';
 import { antigravityResult, prepareAntigravity } from './antigravity.ts';
+import type { TurnUsage } from './router.ts';
+import { addUsage, claudeUsage, codexUsage, openCodeUsage } from './usage.ts';
 
 const TOKEN = 'FOREMAN_TEAM_TOKEN';
 const MCP = 'foreman_team';
@@ -38,7 +40,7 @@ function executable(member: Harness) {
   throw new Error(member === 'antigravity' ? 'Antigravity CLI executable agy not found on PATH' : `${member} executable not found on PATH`);
 }
 
-function codexArgs(turn: TeamTurn, model: string[]) {
+export function codexArgs(turn: TeamTurn, model: string[]) {
   const args = [
     '-a', 'never', '-s', 'workspace-write', 'exec', ...(turn.session ? ['resume'] : []),
     '--json', '--skip-git-repo-check', ...model,
@@ -58,7 +60,7 @@ function openCodeConfig(turn: TeamTurn, v2: boolean) {
   return JSON.stringify({ ...config, mcp });
 }
 
-function claudeArgs(turn: TeamTurn, model: string[]) {
+export function claudeArgs(turn: TeamTurn, model: string[]) {
   const remote = { type: 'http', url: turn.url, headers: { Authorization: 'Bearer ${FOREMAN_TEAM_TOKEN}' } };
   const config = JSON.stringify({ mcpServers: { [MCP]: remote } });
   return [
@@ -68,7 +70,12 @@ function claudeArgs(turn: TeamTurn, model: string[]) {
   ];
 }
 
-interface Output { session?: string; text: string; error?: string; failed?: boolean }
+export interface Output { session?: string; text: string; error?: string; failed?: boolean; usage?: TurnUsage; model?: string }
+
+/** Codex and OpenCode report usage per step or turn: sum them. Claude Code reports the whole turn once. */
+function addTurnUsage(out: Output, usage: TurnUsage | undefined) {
+  if (usage) out.usage = addUsage(out.usage, usage);
+}
 
 function eventRecord(line: string): Record<string, unknown> {
   try {
@@ -93,6 +100,7 @@ function noteCodex(out: Output, event: Record<string, unknown>) {
     out.error = string(field(event.error, 'message')) ?? out.error;
   }
   if (event.type === 'item.completed' && field(event.item, 'type') === 'agent_message') out.text = string(field(event.item, 'text')) ?? out.text;
+  addTurnUsage(out, codexUsage(event));
 }
 
 function noteOpenCode(out: Output, event: Record<string, unknown>) {
@@ -105,11 +113,15 @@ function noteOpenCode(out: Output, event: Record<string, unknown>) {
     out.failed = true;
     out.error = string(field(field(event.error, 'data'), 'message')) ?? string(field(event.error, 'name')) ?? 'OpenCode reported an error';
   }
+  addTurnUsage(out, openCodeUsage(event));
 }
 
 function noteClaude(out: Output, event: Record<string, unknown>) {
   out.session ??= string(event.session_id);
   if (event.type !== 'result') return;
+  const { model, ...usage } = claudeUsage(event) ?? {};
+  out.model = model;
+  if ('input' in usage) out.usage = usage as TurnUsage;
   out.text = string(event.result) ?? '';
   if (event.is_error) {
     out.failed = true;
@@ -126,6 +138,11 @@ function noteAntigravity(out: Output, event: Record<string, unknown>) {
 
 const readEvent = { codex: noteCodex, opencode: noteOpenCode, claude: noteClaude, antigravity: noteAntigravity };
 
+/** Folds one stdout line of a harness into its turn output; lines that are not JSON events are ignored. */
+export function noteLine(member: Harness, output: Output, line: string) {
+  readEvent[member](output, eventRecord(line));
+}
+
 function startLegacy(binary: string, turn: TeamTurn, model: string[], openCodeV2: boolean, signal: AbortSignal) {
   const env: NodeJS.ProcessEnv = { ...process.env, [TOKEN]: turn.token, FA_TEAM_MANAGED: '1' };
   let args: string[];
@@ -138,7 +155,7 @@ function startLegacy(binary: string, turn: TeamTurn, model: string[], openCodeV2
   return spawn(binary, args, { cwd: turn.cwd, env, signal, windowsHide: true, stdio: ['pipe', 'pipe', 'pipe'] });
 }
 
-async function collect(child: ChildProcessWithoutNullStreams, turn: TeamTurn, input: string, signal: AbortSignal, deadline: AbortSignal): Promise<TeamResult> {
+export async function collect(child: ChildProcessWithoutNullStreams, turn: TeamTurn, input: string, signal: AbortSignal, deadline: AbortSignal): Promise<TeamResult> {
   const output: Output = { text: '', session: turn.member === 'antigravity' ? undefined : turn.session };
   let stderr = '', spawnError: Error | undefined;
   child.on('error', error => { spawnError = error; });
@@ -146,15 +163,31 @@ async function collect(child: ChildProcessWithoutNullStreams, turn: TeamTurn, in
   child.stdin.end(input);
   child.stderr.setEncoding('utf8').on('data', (data: string) => { stderr = (stderr + data).slice(-OUTPUT_LIMIT); });
   const lines = createInterface({ input: child.stdout });
-  lines.on('line', line => readEvent[turn.member](output, eventRecord(line)));
+  lines.on('line', line => noteLine(turn.member, output, line));
   const exit = await new Promise<number | null>(resolve => child.once('close', resolve));
   const clean = (text: string) => text.replaceAll(turn.token, '[redacted]').trim();
   if (signal.aborted) throw new Error(deadline.aborted ? 'Turn timed out after 15 minutes' : 'Team run cancelled');
   if (spawnError) throw spawnError;
-  if (exit !== 0 || output.failed || (output.error && !output.text) || !output.session) {
-    throw new Error(clean(output.error || stderr || `Harness exited with code ${exit} without a session`));
-  }
-  return { session: output.session, output: clean(output.text).slice(0, OUTPUT_LIMIT) };
+  return settleTurn(output, exit, stderr, clean);
+}
+
+/** The turn's result once the harness exits, or an Error carrying the harness's own failure text. */
+export function settleTurn(output: Output, exit: number | null, stderr: string, clean: (text: string) => string): TeamResult {
+  const failed = failure(exit, output, stderr);
+  if (failed) throw new Error(clean(failed));
+  return turnResult(output, clean);
+}
+
+function failure(exit: number | null, output: Output, stderr: string): string | undefined {
+  if (exit === 0 && !output.failed && !(output.error && !output.text) && output.session) return;
+  return output.error || stderr || `Harness exited with code ${exit} without a session`;
+}
+
+function turnResult(output: Output, clean: (text: string) => string): TeamResult {
+  return {
+    session: output.session, output: clean(output.text).slice(0, OUTPUT_LIMIT),
+    ...(output.usage && { usage: output.usage }), ...(output.model && { model: output.model }),
+  };
 }
 
 async function execute(binary: string, turn: TeamTurn, model: string[], openCodeV2: boolean): Promise<TeamResult> {
@@ -172,13 +205,11 @@ async function execute(binary: string, turn: TeamTurn, model: string[], openCode
   }
 }
 
-export function createHarnessRunner(members: Harness[], models: Partial<Record<Harness, string>>) {
+/** Each turn carries the model arguments the router picked for it (turn.model). */
+export function createHarnessRunner(members: Harness[]) {
   const binaries = new Map(members.map(member => [member, executable(member)]));
   const opencode = binaries.get('opencode');
   const version = opencode ? spawnSync(opencode, ['--version'], { encoding: 'utf8', timeout: 5000, windowsHide: true }).stdout : '';
   const openCodeV2 = Number.parseInt(version?.trim() ?? '', 10) >= 2;
-  return (turn: TeamTurn) => {
-    const model = models[turn.member];
-    return execute(binaries.get(turn.member)!, turn, model ? ['--model', model] : [], openCodeV2);
-  };
+  return (turn: TeamTurn) => execute(binaries.get(turn.member)!, turn, turn.model ?? [], openCodeV2);
 }

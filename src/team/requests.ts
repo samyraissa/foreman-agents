@@ -1,5 +1,7 @@
-import { randomUUID } from 'node:crypto';
+import { createHash, randomUUID } from 'node:crypto';
 import { EventEmitter, once } from 'node:events';
+import { readFileSync, statSync } from 'node:fs';
+import { join } from 'node:path';
 import type { Harness, RequestKind, TeamRequest, TeamUpdate, TeamView } from '../../shared/team.ts';
 import { assertPathsAvailable, projectPaths } from './paths.ts';
 import { isPending } from './state.ts';
@@ -13,6 +15,7 @@ const ROUTES: Record<RequestKind, Harness[]> = {
 };
 const MAX_REQUESTS = 32;
 export const REQUEST_BATCH = 2;
+const CACHEABLE = new Set<RequestKind>(['analysis', 'review']);
 
 export interface RequestInput {
   kind: RequestKind;
@@ -24,11 +27,30 @@ export interface RequestInput {
 export interface RequestOptions {
   maxTurns: number;
   external?: Harness;
+  /** Content hash of project files; undefined when they cannot be hashed, which turns the cache off for them. */
+  fingerprint?: (files: string[]) => string | undefined;
+}
+
+/** Hashes the contents of project files under cwd, in a stable order. */
+export function fileFingerprint(cwd: string) {
+  return (files: string[]) => {
+    const hash = createHash('sha256');
+    for (const file of [...files].sort()) {
+      const path = join(cwd, file);
+      // shortcut: folders are not hashed, so a request about a folder is never cached; walk them if folder reviews repeat often
+      if (!statSync(path, { throwIfNoEntry: false })?.isFile()) return undefined;
+      hash.update(file).update('\0').update(readFileSync(path)).update('\0');
+    }
+    return hash.digest('hex');
+  };
 }
 
 export class TeamRequests {
   private readonly events = new EventEmitter();
   private readonly observed = new Set<string>();
+  /** Cache key of each open request, and the request that answers each key. */
+  private readonly keys = new Map<string, { key: string; fingerprint: string }>();
+  private readonly answers = new Map<string, TeamRequest>();
   private readonly view: TeamView;
   private readonly record: (update: TeamUpdate) => void;
   private readonly wake: () => void;
@@ -67,8 +89,18 @@ export class TeamRequests {
       if (this.view.squad && !files.length) throw new Error('Reserve the paths that this write delegation may edit');
       assertPathsAvailable(this.view, files);
     }
+    const cache = this.cacheKey(input, files);
+    const hit = cache && this.answers.get(cache.key + cache.fingerprint);
+    if (hit) {
+      // The caller reads the answer from this return value, so later turns do not resend it.
+      const id = randomUUID();
+      this.observed.add(id);
+      return this.save({ id, from, to: hit.to, kind: input.kind, brief: input.brief, files, status: 'completed', result: hit.result, cachedFrom: hit.id });
+    }
     const to = this.route(from, input);
-    return this.save({ id: randomUUID(), from, to, kind: input.kind, brief: input.brief, files, status: 'queued', result: '' });
+    const request = this.save({ id: randomUUID(), from, to, kind: input.kind, brief: input.brief, files, status: 'queued', result: '' });
+    if (cache) this.keys.set(request.id, cache);
+    return request;
   }
 
   start(requests: TeamRequest[]) {
@@ -97,11 +129,10 @@ export class TeamRequests {
     const request = this.find(member, id);
     if (request.to !== member) throw new Error('Only the assigned teammate can finish this request');
     if (request.status === status && request.result === result && request.verification === verification) return request;
-    if (request.status !== 'running') throw new Error('Request is not running');
-    if (this.view.squad && request.kind === 'delegate' && status === 'completed' && !verification) {
-      throw new Error('Record verification evidence before finishing the delegation');
-    }
-    return this.save({ ...request, status, result, ...(verification && { verification }) }, true);
+    this.assertFinishable(request, status, verification);
+    const finished = this.save({ ...request, status, result, ...(verification && { verification }) }, true);
+    if (status === 'completed') this.remember(finished);
+    return finished;
   }
 
   failUnfinished(ids: string[], result: string) {
@@ -124,6 +155,28 @@ export class TeamRequests {
       priorBrainstorms(a) - priorBrainstorms(b)
       || activeLoad(a) - activeLoad(b)
       || preferences.indexOf(a) - preferences.indexOf(b))[0];
+  }
+
+  private assertFinishable(request: TeamRequest, status: 'completed' | 'failed', verification: string | undefined) {
+    if (request.status !== 'running') throw new Error('Request is not running');
+    if (this.view.squad && request.kind === 'delegate' && status === 'completed' && !verification) {
+      throw new Error('Record verification evidence before finishing the delegation');
+    }
+  }
+
+  private cacheKey(input: RequestInput, files: string[]) {
+    if (!CACHEABLE.has(input.kind) || input.to || !files.length || !this.options.fingerprint) return undefined;
+    const fingerprint = this.options.fingerprint(files);
+    if (!fingerprint) return undefined;
+    const brief = input.brief.trim().replace(/\s+/g, ' ').toLowerCase();
+    return { key: JSON.stringify([input.kind, brief, [...files].sort()]), fingerprint };
+  }
+
+  /** Caches an answer only when its files did not change while the teammate worked on it. */
+  private remember(request: TeamRequest) {
+    const cache = this.keys.get(request.id);
+    this.keys.delete(request.id);
+    if (cache && this.options.fingerprint!(request.files) === cache.fingerprint) this.answers.set(cache.key + cache.fingerprint, request);
   }
 
   private hasCapacity(candidate: Harness) {

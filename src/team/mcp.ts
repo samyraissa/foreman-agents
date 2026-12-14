@@ -145,7 +145,7 @@ export function memberServer(member: Harness, ws: TeamWorkspace) {
     inputSchema: { id, reason: text(400) },
   }, ({ id, reason }) => call(() => ws.cancel(member, id, reason)));
   server.registerTool('request_create', {
-    description: 'Wake a teammate for analysis, brainstorming, independent review, or delegation. Omit to for automatic routing. Give context and expected output in brief. Use files for project-relative references. For delegation, files reserve edit paths.',
+    description: 'Wake a teammate for analysis, brainstorming, independent review, or delegation. Omit to for automatic routing. Give context and expected output in brief. Use files for project-relative references. For delegation, files reserve edit paths. A routed analysis or review that repeats an earlier one on unchanged files comes back completed at once, with cachedFrom.',
     inputSchema: { kind: z.enum(REQUEST_KINDS), brief: text(2000), to: z.enum(HARNESSES).optional(), files: z.array(text(200)).max(12).default([]) },
   }, (input) => call(() => ws.requests.open(member, input)));
   server.registerTool('request_status', {

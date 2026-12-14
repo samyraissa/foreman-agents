@@ -9,6 +9,7 @@ import { Client } from '@modelcontextprotocol/sdk/client/index.js';
 import { StreamableHTTPClientTransport } from '@modelcontextprotocol/sdk/client/streamableHttp.js';
 import { InMemoryTransport } from '@modelcontextprotocol/sdk/inMemory.js';
 import { runTeam, type TeamTurn } from '../src/team/run.ts';
+import { ModelRouter } from '../src/team/router.ts';
 import { memberServer } from '../src/team/mcp.ts';
 import { RoomMemory } from '../src/team/memory.ts';
 import { applyTeamUpdate } from '../src/team/state.ts';
@@ -43,9 +44,12 @@ async function denied(client: Client, name: string, args: Record<string, unknown
 test('the squad plans with a peer before starting dependent, verifiable work', { timeout: 10000 }, async t => {
   const spoolDir = mkdtempSync(join(tmpdir(), 'fv-team-plan-'));
   t.after(() => rmSync(spoolDir, { recursive: true, force: true }));
+  const models: [string, string[] | undefined][] = [];
   const result = await runTeam({
     squad: true, cwd: spoolDir, spoolDir, goal: 'Speed up checkout', members: ['codex', 'opencode'], maxTurns: 2,
+    router: new ModelRouter({}),
     async run(turn) {
+      models.push([turn.member, turn.model]);
       const client = await connect(turn);
       try {
         if (turn.member === 'opencode') {
@@ -81,6 +85,10 @@ test('the squad plans with a peer before starting dependent, verifiable work', {
   assert.equal(team.squad?.coordinator, 'codex');
   assert.equal(team.squad?.plan?.success, 'Checkout p95 under 200 ms');
   assert.equal(team.tasks[1].verification, 'p95 fell from 240 to 180 ms');
+  // Planning without a plan and answering a brainstorm both need the deep tier; OpenCode keeps its own model.
+  assert.deepEqual(models, [['codex', ['-c', 'model_reasoning_effort="high"']], ['opencode', []]]);
+  assert.deepEqual(result.members.map(member => member.route?.tier), ['deep', 'deep']);
+  assert.match(result.members[1].route!.reason, /brainstorm/);
 });
 
 test('room memory survives a new run and is shared with another harness only in the same project', { timeout: 10_000 }, async t => {
@@ -639,6 +647,7 @@ test('squad cohesion enforces sequenced file edits, safe task cancellation, plan
   ws.requests.start([firstIdea, secondIdea]);
   ws.requests.finish(firstIdea.to, firstIdea.id, 'completed', 'Use bounded LRU');
   ws.requests.finish(secondIdea.to, secondIdea.id, 'completed', 'Measure hit rate first');
+  assert.throws(() => ws.requests.finish(secondIdea.to, secondIdea.id, 'completed', 'Changed my mind'), /not running/);
 
   const v1 = ws.publishPlan('codex', {
     approach: 'Measure then introduce bounded LRU',
@@ -647,6 +656,10 @@ test('squad cohesion enforces sequenced file edits, safe task cancellation, plan
     risks: 'Avoid memory growth under bursty keys',
   });
   assert.equal(v1.revision, 1);
+  const notes = ws.requests.open('codex', { kind: 'delegate', brief: 'Write notes', files: ['docs/notes.md'] });
+  ws.requests.start([notes]);
+  assert.throws(() => ws.requests.finish(notes.to, notes.id, 'completed', 'Wrote notes'), /verification evidence/);
+  assert.equal(ws.requests.finish(notes.to, notes.id, 'completed', 'Wrote notes', 'Rendered the page').status, 'completed');
   assert.throws(() => ws.publishPlan('codex', {
     approach: 'Silent change', success: 'p95 < 50 ms', brainstorm_ids: [],
   }), /revision_reason/);
@@ -942,4 +955,36 @@ test('live Kanban updates, interference radar, and team consensus align peers an
   assert.equal(consensusLines[0].from, 'opencode');
   assert.match(consensusLines[0].text, /Plan concern/);
   assert.match(consensusLines[1].text, /Agreed on plan/);
+});
+
+test('the router picks a model per turn, keeps a warm cache and totals usage per member', { timeout: 5_000 }, async t => {
+  const spoolDir = mkdtempSync(join(tmpdir(), 'fa-team-router-'));
+  t.after(() => rmSync(spoolDir, { recursive: true, force: true }));
+  const models: Record<string, (string[] | undefined)[]> = { codex: [], claude: [] };
+  const result = await runTeam({
+    cwd: spoolDir, spoolDir, goal: 'Report the build status', members: ['codex', 'claude'], maxTurns: 2,
+    signal: t.signal, router: new ModelRouter({}),
+    async run(turn) {
+      models[turn.member].push(turn.model);
+      if (turn.member === 'codex') {
+        const client = await connect(turn);
+        try { await call(client, 'send', { to: 'claude', text: 'The build passed' }); }
+        finally { await client.close(); }
+        return { session: 'c', output: 'Sent' };
+      }
+      const client = await connect(turn);
+      try { await call(client, 'status'); }
+      finally { await client.close(); }
+      return { session: 's', output: 'Noted', model: 'claude-sonnet-x', usage: { input: 1000, cached: 800, cacheWrite: 100, output: 20, costUsd: 0.01, ttlMs: 3_600_000 } };
+    },
+  });
+  assert.equal(result.ok, true, JSON.stringify(result));
+  assert.deepEqual(models.codex, [['-c', 'model_reasoning_effort="medium"']]);
+  // The reply turn alone would be light, but the sonnet cache is still warm, so it stays on sonnet.
+  assert.deepEqual(models.claude, [['--model', 'sonnet'], ['--model', 'sonnet']]);
+  const claude = result.members.find(member => member.id === 'claude')!;
+  assert.equal(claude.route?.model, 'claude-sonnet-x');
+  assert.match(claude.route!.reason, /warm prompt cache/);
+  assert.deepEqual(claude.usage, { input: 2000, cached: 1600, cacheWrite: 200, output: 40, costUsd: 0.02 });
+  assert.equal(result.cachedRequests, 0);
 });
