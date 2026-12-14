@@ -28,7 +28,7 @@ export type KeepOut = Rect & { why: Why };
 export const K_FLAT = 1.25;
 const meet = (a: Rect, b: Rect) => a.x0 < b.x1 && b.x0 < a.x1 && a.y0 < b.y1 && b.y0 < a.y1;
 const sprite = (p: Pt, h = 32, w = 16): Rect => ({ x0: p.x - w / 2, y0: p.y - h, x1: p.x + w / 2, y1: p.y });
-const longest = (k: keyof typeof TEXT.en) => Math.max(TEXT.en[k].length, TEXT.tr[k].length);
+const longest = (k: keyof typeof TEXT.en) => Math.max(...Object.values(TEXT).map(catalog => catalog[k].length));
 
 /** Every box a standing piece must stay clear of, each with its reason. */
 export function decorKeepOut(l: Layout): KeepOut[] {
@@ -66,7 +66,7 @@ export function decorKeepOut(l: Layout): KeepOut[] {
   sweep(robotRoute(l), 'robot', 8, 8); const dk = dockOf(l); add({ x0: dk.x - 10, y0: dk.y - 8, x1: dk.x + 10, y1: dk.y + 2 }, 'robot');
   for (const s of catSpots(l)) { add(sprite(s.pt, 11), 'cat'); walk(s, 'cat', 8, 11); }
   for (const p of [...l.desks.keys(), 'foreman'] as Perch[]) { const s = perchFloor(l, p); add(sprite(s.pt, 11), 'cat'); walk(s, 'cat', 8, 11); }
-  // doors (their cell and a tile either side) and every sign, in either language, at flat's largest text scale
+  // Reserve room for doors and signs in every language at flat's largest text scale.
   for (const d of l.doors) {
     add(d.id === 'in' ? { x0: 0, y0: d.y - 32, x1: 48, y1: d.y + 16 } : { x0: d.x - 16, y0: d.y - 32, x1: d.x + 32, y1: d.y + 16 }, 'door');
     add(signBox({ ...flatSignAt(d), side: d.side }, 'x'.repeat(longest(`door.${d.id}`)), K_FLAT), 'label');
@@ -104,7 +104,7 @@ export function walkBlocks(l: Layout): WalkBlocks {
 export const isoK = (l: Layout): number => textRatio(l.views.iso);
 /** A per-layout cache key for what depends on the decor: the grid and iso's text scale. */
 export const decorKey = (l: Layout): string => `${l.key}@${isoK(l)}`;
-/** Iso: the door signs' screen boxes in either language, at the text scale this layout draws them (isoK; a
+/** Iso: the door signs' screen boxes across languages, at the text scale this layout draws them (isoK; a
  *  larger one moves a sign elsewhere, at 52×27 k 3 the Done lounge's over the Library's reading nook).
  *  They stand still, so no standing piece may sit under one; desk tags move with their agents and may cover a piece. */
 export function isoSignBoxes(l: Layout, k = isoK(l)): Rect[] {

@@ -316,6 +316,7 @@ function draw(g: CanvasRenderingContext2D, f: Frame): { labels: Label[]; hits: H
   let sel: { x: number; y: number } | null = null;   // selected sprite's feet point, outlined last
   const char = (id: string, p: Place, w: Walker, col: number, row: number, x: number, y: number, flip = false, z = y) => {
     const alpha = p.alpha * Math.min(1, 0.2 + (now - w.bornAt) / 600);
+    f.anchorSpeech?.(id, x, y);
     items.push({ z, d: () => drawChar(g, img(`char_${p.sprite}`), col, row, x, y, flip, alpha) });
     if (id === f.selectedId) sel = { x, y };
   };
@@ -509,7 +510,7 @@ function draw(g: CanvasRenderingContext2D, f: Frame): { labels: Label[]; hits: H
       const b = burnParts(g, { x, y, fl: y + 4, drop: 4, sheet: img(`char_${p.sprite}`), col: fr.col, row: lounge ? 0 : 1, back: !lounge,
         alpha: p.alpha, seed: seedOf(a.key), span: rectSpan(lounge ? l.rooms.done : l.rooms[d.room]) }, now - (w.burnAt ?? now), now);
       burns.push({ pt: { x, y }, room: lounge ? 'done' : d.room });
-      if (b.sitter) items.push({ z: lounge ? y + 3 : y, d: b.sitter });
+      if (b.sitter) { items.push({ z: lounge ? y + 3 : y, d: b.sitter }); f.anchorSpeech?.(id, x, y); }
       if (b.pile) items.push({ z: y + 4, d: b.pile });
       if (b.glow) items.push({ z: 0, d: b.glow });
       if (b.over) post.push(b.over);
@@ -524,6 +525,7 @@ function draw(g: CanvasRenderingContext2D, f: Frame): { labels: Label[]; hits: H
     } else if (p.kind === 'foreman') {
       // it reads the letter; it sits 6 px up, between chair and desk; its idle act
       const act = idle.get(id) ?? null, fr = frameOf(reading ? 'read' : p.pose, 'down', now), cell = seatedCell(p.sprite, false, fr.col, 0, act);
+      f.anchorSpeech?.(id, x, y - 6, cell.h + 5);
       items.push({ z: y, d: () => { drawCell(g, cell, x, y - 6, p.alpha * Math.min(1, 0.2 + (now - w.bornAt) / 600)); if (act?.kind === 'sip') mug(g, x, y - 6, now, true); } });
       if (id === f.selectedId) sel = { x, y: y - 6 };
       items.push({ z: fy + 32.2, d: () => drawForemanMug(g, l, act?.kind === 'sip') });
@@ -535,6 +537,7 @@ function draw(g: CanvasRenderingContext2D, f: Frame): { labels: Label[]; hits: H
     } else if (p.kind === 'desk') {
       const d = l.desks[p.desk!], hot = overworkMin(a, f.serverNow);
       const act = idle.get(id) ?? null, cell = seatedCell(p.sprite, true, frameOf(p.pose, 'up', now).col, 1, act);
+      f.anchorSpeech?.(id, x, y, cell.h + 5);
       items.push({ z: y, d: () => drawCell(g, cell, x, y, p.alpha * Math.min(1, 0.2 + (now - w.bornAt) / 600)) });
       if (id === f.selectedId) sel = { x, y };
       if (hot !== null) {   // the light on the floor under the desk's front edge, the flames on the monitor over everything

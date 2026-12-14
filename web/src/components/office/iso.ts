@@ -457,6 +457,7 @@ function draw(g: G, f: Frame): { labels: Label[]; hits: Hit[]; bodies: Body[] } 
   /** A character at a flat feet point, `lift` px up (seated); returns its drawn feet on screen. */
   const char = (id: string, p: Place, w: Walker, col: number, row: number, at: Pt, flip = false, lift = 0, bias = 0): [number, number] => {
     const alpha = p.alpha * Math.min(1, 0.2 + (now - w.bornAt) / 600), [sx, sy] = S(at), y = sy - lift;
+    f.anchorSpeech?.(id, sx, y);
     items.push({ z: D(at) + bias, d: () => drawChar(g, img(`char_${p.sprite}`), col, row, sx, y, flip, alpha) });
     if (id === f.selectedId) sel = { x: sx, y };
     sprites.push({ x0: sx - 8, y0: y - 37, x1: sx + 8, y1: y });
@@ -465,6 +466,7 @@ function draw(g: G, f: Frame): { labels: Label[]; hits: Hit[]; bodies: Body[] } 
   /** `char` for a seated agent's cell (decor.ts seatedCell); a 40 px idle frame's box rises 8 px. */
   const seatedChar = (id: string, p: Place, w: Walker, cell: Cell, at: Pt, lift: number): [number, number] => {
     const alpha = p.alpha * Math.min(1, 0.2 + (now - w.bornAt) / 600), [sx, sy] = S(at), y = sy - lift;
+    f.anchorSpeech?.(id, sx, y, cell.h + 5);
     items.push({ z: D(at), d: () => drawCell(g, cell, sx, y, alpha) });
     if (id === f.selectedId) sel = { x: sx, y };
     sprites.push({ x0: sx - 8, y0: y - 37 - (cell.h - 32), x1: sx + 8, y1: y });
@@ -707,7 +709,7 @@ function draw(g: G, f: Frame): { labels: Label[]; hits: Hit[]; bodies: Body[] } 
       const fr = lounge ? frameOf('read', 'down', now + (left ? 0 : 900)) : frameOf('still', 'up', now);
       const b = burnParts(g, { x: sx, y: sy, fl: base + 2, drop: lift + 4, sheet: img(`char_${p.sprite}`), col: fr.col, row, back: row === 1,
         alpha: p.alpha, seed: seedOf(a.key), span: floorSpan(lounge ? 'done' : d.room) }, now - (w.burnAt ?? now), now);
-      if (b.sitter) items.push({ z: D(w.pt) + (lounge ? (row ? -1 : 0.5) : 0), d: b.sitter });
+      if (b.sitter) { items.push({ z: D(w.pt) + (lounge ? (row ? -1 : 0.5) : 0), d: b.sitter }); f.anchorSpeech?.(id, sx, sy); }
       if (b.pile) items.push({ z: D(w.pt) + 0.5, d: b.pile });
       if (b.sitter || b.pile) sprites.push({ x0: sx - 8, y0: sy - 37, x1: sx + 8, y1: base + 2 });   // no balloon or sign covers it
       if (b.glow) items.push({ z: -1, d: b.glow });

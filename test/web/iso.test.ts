@@ -2,7 +2,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { tripPath } from '../../web/src/logic/coffee.ts';
 import { isoK } from '../../web/src/logic/decor.ts';
-import { TEXT } from '../../web/src/logic/i18n.ts';
+import { LANGUAGES, TEXT, type Lang } from '../../web/src/logic/i18n.ts';
 import { clearFlames, IN_H, isoDepth, isoDeskBox, isoDeskTag, isoDoorBox, isoFlameBox, isoProj, isoRoomBox, isoSign, isoSofaCorner, isoView, isoWaitBalloons, shortHot, SIGN_GAP, signBox, T, toWorld, WALL_H } from '../../web/src/logic/iso.ts';
 import { BUBBLE, doneSeats, ISO_TWO, isoFit, isoLine, LINE, officeLayout, queueSpot, sofaSeats, tailBox, tailX, WAIT_FULL, WAIT_MAX, waitAisle, waitBound, waitSpots, type Fit, type Layout, type Pt, type Rect } from '../../web/src/logic/layout.ts';
 import { hitAt } from '../../web/src/logic/scene.ts';
@@ -72,7 +72,7 @@ const meet = (a: Rect, b: Rect) => a.x0 < b.x1 && b.x0 < a.x1 && a.y0 < b.y1 && 
 /** a meets b by more than float error (a sign moved just off a desk may touch it at 1e-13 px) */
 const covers = (a: Rect, b: Rect) => meet(a, { x0: b.x0 + 1e-9, y0: b.y0 + 1e-9, x1: b.x1 - 1e-9, y1: b.y1 - 1e-9 });
 /** The door signs' boxes as the office places them: in door order, each off the ones before it (logic/iso.ts isoSign). */
-const placed = (l: Layout, k: number, lang: 'en' | 'tr') => l.doors.reduce<{ id: string; r: Rect }[]>((out, d) => {
+const placed = (l: Layout, k: number, lang: Lang) => l.doors.reduce<{ id: string; r: Rect }[]>((out, d) => {
   const text = TEXT[lang][`door.${d.id}`];
   return [...out, { id: d.id, r: signBox(isoSign(l, d, k, text, out.map(o => o.r)), text, k) }];
 }, []);
@@ -242,11 +242,11 @@ test('clearFlames: with a row of desks hot every flame shows, each tag within ha
   }
 });
 
-test('iso door signs: none comes within SIGN_GAP of another sign or a closed door, at every k, in both languages', () => {
+test('iso door signs: none comes within SIGN_GAP of another sign or a closed door in any language or scale', () => {
   for (const [l, k] of [...SCALES, [officeLayout(fit(2560, 1440)), 1] as const, [officeLayout(fit(3840, 2160)), 1] as const]) {
     const e = SIGN_GAP * k / 2, grow = (r: Rect): Rect => ({ x0: r.x0 - e, y0: r.y0 - e, x1: r.x1 + e, y1: r.y1 + e });   // every box by half the gap
     const doors = l.doors.map(d => ({ id: d.id, r: grow(isoDoorBox(l, d)) }));
-    for (const lang of ['en', 'tr'] as const) {
+    for (const [lang] of LANGUAGES) {
       const signs = placed(l, k, lang).map(({ id, r }) => ({ id, r: grow(r) }));
       const tag = `${l.key} k=${k} ${lang}`;
       signs.forEach((a, i) => signs.slice(i + 1).forEach(b => assert.ok(!meet(a.r, b.r), `${tag}: ${a.id} sign meets ${b.id} sign`)));
@@ -260,7 +260,7 @@ test('iso server sign: covers no desk nor the agent at it, still over its door, 
   for (const [w, h] of [[1114, 589], [1044, 566], [1146, 613], [1700, 1036], [2308, 1372]]) for (const dpr of [1, 1.5, 2]) {
     const l = officeLayout(fit(w, h, { dpr })), k = isoK(l), door = isoDoorBox(l, l.doors.find(o => o.id === 'server')!);
     keys.push(`${l.key} k${k}`);
-    for (const lang of ['en', 'tr'] as const) {
+    for (const [lang] of LANGUAGES) {
       const s = placed(l, k, lang).find(o => o.id === 'server')!.r, tag = `${l.key} k=${k} ${lang}`;
       for (const x of l.desks) assert.ok(!covers(s, isoDeskBox(l, x.seat)), `${tag}: the sign covers the ${x.room} desk at ${x.cx},${x.y}`);
       assert.ok(s.y1 <= door.y0 && s.x0 - (s.x1 - s.x0) < door.x1 && door.x0 < s.x1 + (s.x1 - s.x0), `${tag}: the sign left its door`);
@@ -271,7 +271,7 @@ test('iso server sign: covers no desk nor the agent at it, still over its door, 
 
 test('iso door signs: none covers a desk or the agent at it, each by its door, at every k (1366: 34×18 at k 2; 150 %: at k 3)', () => {
   assert.ok(['34x18 k2', '34x18 k3'].every(x => SCALES.some(([l, k]) => `${l.key} k${k}` === x)));
-  for (const [l, k] of SCALES) for (const lang of ['en', 'tr'] as const) for (const { id, r } of placed(l, k, lang)) {
+  for (const [l, k] of SCALES) for (const [lang] of LANGUAGES) for (const { id, r } of placed(l, k, lang)) {
     const tag = `${l.key} k=${k} ${lang} ${id}`, door = isoDoorBox(l, l.doors.find(o => o.id === id)!), w = r.x1 - r.x0;
     for (const x of l.desks) assert.ok(!covers(r, isoDeskBox(l, x.seat)), `${tag}: the sign covers the ${x.room} desk at ${x.cx},${x.y}`);
     assert.ok(r.y0 < door.y1 && r.x0 - w < door.x1 && door.x0 < r.x1 + w, `${tag}: the sign left its door`);
@@ -291,7 +291,7 @@ test('iso balloons: a waiter out for coffee has none, the others keep theirs, of
 test('isoSign: from its first spot too a sign keeps SIGN_GAP off the signs before it (52×27, 46×25, 45×24 at k 1.5–2.5: the Waiting room\'s under the server sign)', () => {
   for (const [w, h] of [[1700, 901], [2340, 1262], [2340, 1226]]) for (const k of [1.5, 1.625, 1.75, 2, 2.5]) {
     const l = officeLayout(fit(w, h, { sb: 15, frame: true })), e = SIGN_GAP * k / 2, grow = (r: Rect): Rect => ({ x0: r.x0 - e, y0: r.y0 - e, x1: r.x1 + e, y1: r.y1 + e });
-    for (const lang of ['en', 'tr'] as const) {
+    for (const [lang] of LANGUAGES) {
       const signs = placed(l, k, lang);
       signs.forEach((a, i) => signs.slice(i + 1).forEach(b => assert.ok(!covers(grow(a.r), grow(b.r)), `${l.key} k=${k} ${lang}: ${a.id} sign meets ${b.id} sign`)));
     }

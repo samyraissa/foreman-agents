@@ -25,8 +25,9 @@ test('parseSettings: ctxWindow is 200k or 1M; anything else, or none (saved befo
   assert.deepEqual(parseSettings(JSON.stringify({ view: 'kanban', ctxWindow: '2M', sound: true })), { ...DEFAULTS, view: 'kanban', sound: true });
 });
 
-test('parseSettings: lang is en or tr; anything else, or none (saved before i18n), is en and the rest stays', () => {
+test('parseSettings: pt-BR and tr are retained, and unknown languages fall back to English', () => {
   assert.equal(parseSettings(JSON.stringify({ lang: 'tr' })).lang, 'tr');
+  assert.deepEqual(parseSettings(JSON.stringify({ lang: 'pt-BR', view: 'hybrid' })), { ...DEFAULTS, lang: 'pt-BR', view: 'hybrid' });
   for (const lang of ['de', 5, null, 'TR']) assert.equal(parseSettings(JSON.stringify({ view: 'kanban', lang })).lang, 'en', String(lang));
   assert.deepEqual(parseSettings(JSON.stringify({ view: 'kanban', style: 'iso', sound: true })), { ...DEFAULTS, view: 'kanban', style: 'iso', sound: true });
 });

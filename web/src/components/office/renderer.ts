@@ -68,6 +68,7 @@ export function shortHotTags(labels: Label[], k: number): Label[] {
  *  `couriers`: the couriers in the office now (logic/couriers.ts courierPoses).
  *  `ambient`: the local clock and prefers-reduced-motion */
 export interface Frame { scene: Scene; agents: Map<string, AgentView>; walkers: Map<string, Walker>; trips: Map<string, Trip>; doors: DoorState[]; theme: Theme; selectedId: string | null; now: number; serverNow: number; textK: number; corner: { value: number | null; visit: VisitPose | null }
+  anchorSpeech?: (id: string, x: number, feet: number, height?: number) => void;
   pets: { cat: CatDraw; robot: RobotPos; dock: Pt; charge: Charge; food: 'full' | 'half' };   // food: Smooth's food bowl
   couriers: CourierPose[];
   // `coins`: each agent's pile (logic/coins.ts), drawn from Pile.desk

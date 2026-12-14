@@ -1,4 +1,4 @@
-import type { Lang } from './i18n.ts';
+import { isLang, type Lang } from './i18n.ts';
 import { isStep } from './zoom.ts';
 
 export type ViewName = 'kanban' | 'hybrid' | 'pixel';
@@ -24,7 +24,7 @@ export function parseSettings(raw: string | null): Settings {
     style: o.style === 'flat' || o.style === 'iso' ? o.style : DEFAULTS.style,
     sound: typeof o.sound === 'boolean' ? o.sound : DEFAULTS.sound,
     notify: typeof o.notify === 'boolean' ? o.notify : DEFAULTS.notify,
-    lang: o.lang === 'tr' ? 'tr' : 'en',
+    lang: isLang(o.lang) ? o.lang : DEFAULTS.lang,
     ctxWindow: o.ctxWindow === '1M' ? '1M' : '200k',
     floor: typeof o.floor === 'string' ? o.floor : DEFAULTS.floor,
     isoZoom: isStep(o.isoZoom) ? o.isoZoom : null,

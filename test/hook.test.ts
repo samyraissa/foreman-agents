@@ -14,16 +14,24 @@ import { hookBash } from '../src/install.ts';
 const HOOK = fileURLToPath(new URL('../hook/fv-hook.sh', import.meta.url));
 const BASH = hookBash();   // the bash Claude Code runs the hook in, never WSL's
 
-function run(input: unknown) {
+function run(input: unknown, env = process.env) {
   const dir = tempDir('fv-hook-');
   const r = spawnSync(BASH, [HOOK, dir.replaceAll('\\', '/')], {
     input: typeof input === 'string' ? input : JSON.stringify(input),
     encoding: 'utf8',
+    env,
   });
   const file = join(dir, 's1.jsonl');
   const text = existsSync(file) ? readFileSync(file, 'utf8') : '';
   return { r, text, lines: text.split('\n').filter(Boolean).map(l => JSON.parse(l)) };
 }
+
+test('a managed team member does not add a standalone floor', () => {
+  const { r, lines } = run({ session_id: 's1', hook_event_name: 'SessionStart' }, { ...process.env, FV_TEAM_MANAGED: '1' });
+  assert.equal(r.status, 0);
+  assert.equal(r.stdout, '');
+  assert.deepEqual(lines, []);
+});
 
 test('PreToolUse: one trimmed line, silent stdout, exit 0', () => {
   const { r, lines } = run({
