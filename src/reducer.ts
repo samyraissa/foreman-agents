@@ -1,4 +1,6 @@
 import type { BoardStage, ConnectorCall, ContextUse, ForemanMode, HookPayload, Reason, SpoolLine, Stage, ToolCall, ToolRun } from '../shared/types.ts';
+import type { MemberStatus, TeamView } from '../shared/team.ts';
+import { applyTeamUpdate, TEAM_PREFIX, TEAM_STALE_MS } from './team/state.ts';
 
 export type HookStage = 'spawning' | 'running' | 'waiting' | 'idle' | 'stopped' | 'abandoned';
 
@@ -42,6 +44,7 @@ export interface SessionFacts {
   pairs: Map<string, number>;   // agent id → the unbound board row n it was last paired with (view.ts pairRows); in memory only
   context: ContextUse | null;    // main's; null until its first usage
   connectors: Map<string, ConnectorCall>;   // server → main's latest MCP call; in memory only
+  team?: TeamView;
 }
 
 /** hidden: sid → when its floor was hidden (POST /api/floors/<sid>/hide); the sid may be unknown yet. */
@@ -177,10 +180,37 @@ function setHook(a: AgentFacts, h: HookStage, ts: number) {
   if (h === 'running') a.endedAt = null; // a resume (same agent_id, no SubagentStart) or an abandoned agent's return
 }
 
+const MEMBER_HOOK: Record<MemberStatus, HookStage> = {
+  queued: 'spawning', working: 'running', idle: 'waiting', done: 'stopped', failed: 'stopped',
+};
+
+function teamHook(s: SessionFacts, p: HookPayload, ts: number) {
+  const update = p.team_update;
+  if (!update || !s.sid.startsWith(TEAM_PREFIX)) return;
+  s.team = applyTeamUpdate(s.team, update, true);
+  if (!s.team) return;
+  const main = s.agents.get('main')!;
+  main.lastEventAt = ts;
+  if (update.kind === 'start') {
+    main.description = 'Team';
+    for (const id of update.members) s.agents.set(id, newAgent(id, ts, { parentId: 'main', type: id, hook: 'spawning' }));
+  }
+  for (const member of s.team.members) {
+    if (!s.ended && (update.kind !== 'member' || update.member.id !== member.id)) continue;
+    const a = s.agents.get(member.id)!;
+    const stage = MEMBER_HOOK[member.status];
+    setHook(a, stage, ts);
+    if (stage === 'stopped') a.endedAt ??= ts;
+    else a.endedAt = null;
+  }
+  s.ended = false;
+}
+
 function onHook(state: State, { ts, event, payload: p }: SpoolLine) {
-  if (!KNOWN.has(event)) { state.unknownEvents++; return; }
+  if (event !== 'TeamUpdate' && !KNOWN.has(event)) { state.unknownEvents++; return; }
   const s = session(state, p.session_id, ts);
   s.cwd ??= p.cwd ?? null;
+  if (event === 'TeamUpdate') { teamHook(s, p, ts); return; }
   s.transcriptPath ??= p.transcript_path ?? null;
   if (event === 'SessionStart' || event === 'UserPromptSubmit') s.ended = false; // a resumed session comes back; late subagent events do not re-open it
   // a new or resumed session shows its floor again; a start from before the hide (a late read) does not
@@ -262,6 +292,11 @@ function onHook(state: State, { ts, event, payload: p }: SpoolLine) {
  *  silence passed the limit, not at the tick, so a spool replay that ticks at each line's ts gives the same stop. */
 function onTick(state: State, now: number, abandonMs: number) {
   for (const s of state.sessions.values()) {
+    if (s.team) {
+      const cutoff = s.agents.get('main')!.lastEventAt + TEAM_STALE_MS;
+      if (!s.ended && now > cutoff) onHook(state, { ts: cutoff, event: 'SessionEnd', payload: { session_id: s.sid } });
+      continue;
+    }
     for (const a of s.agents.values()) {
       if (a.id === 'main' || (a.hook !== 'running' && a.hook !== 'spawning')) continue;
       const limit = a.activeTools.length ? abandonMs * BUSY_FACTOR : abandonMs, quiet = Math.max(a.lastEventAt, a.transcriptAt);

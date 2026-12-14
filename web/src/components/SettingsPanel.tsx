@@ -1,12 +1,10 @@
 import { useEffect, useRef, useState } from 'react';
-import { t, type Key, type Lang } from '../logic/i18n.ts';
+import { LANGUAGES, t, type Key } from '../logic/i18n.ts';
 import { samePrefs, type CtxWindow, type OfficeStyle, type Settings, type ViewName } from '../logic/settings.ts';
 
 const VIEWS: [ViewName, Key][] = [['pixel', 'view.pixel'], ['hybrid', 'view.hybrid'], ['kanban', 'view.kanban']];
 const STYLES: [OfficeStyle, Key][] = [['flat', 'style.flat'], ['iso', 'style.iso']];
 const CTX_WINDOWS: CtxWindow[] = ['200k', '1M'];
-// each language named in itself, so a user who cannot read the current one still finds theirs
-const LANGS: [Lang, string][] = [['en', 'English'], ['tr', 'Türkçe']];
 
 /** The ⚙ drawer. Choices stay in a draft until Save; closing without it drops them.
  *  Its own text follows the saved language, not the draft.
@@ -43,9 +41,9 @@ export function SettingsPanel({ open, settings, onSave, onClose }: {
         </div>
         <div className="settings-body">
           <fieldset>
-            <legend><span lang="tr">Dil</span> / Language</legend>
+            <legend>{t('settings.language')}</legend>
             <div className="seg">
-              {LANGS.map(([v, name]) => (
+              {LANGUAGES.map(([v, name]) => (
                 <label key={v} lang={v}><input type="radio" name="lang" checked={draft.lang === v} onChange={() => set({ lang: v })} /><span>{name}</span></label>
               ))}
             </div>

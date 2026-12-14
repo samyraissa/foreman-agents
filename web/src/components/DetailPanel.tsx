@@ -3,7 +3,7 @@ import type { AgentView, SessionView } from '../../../shared/types.ts';
 import { termItems } from '../logic/blocks.ts';
 import { callTarget, lastCalls, statusPill, took } from '../logic/card.ts';
 import { roomAgents, type Room } from '../logic/hybrid.ts';
-import { getLang, t, whyText } from '../logic/i18n.ts';
+import { getLang, t, teamMemberOutput, whyText } from '../logic/i18n.ts';
 import { stageText, toolName } from '../logic/labels.ts';
 import { badgeText, colorOf, duration, span, stretchStart } from '../logic/model.ts';
 import { serverNow } from '../store.ts';
@@ -30,7 +30,8 @@ export function DetailPanel({ s, a, now, closing, onClose }: { s: SessionView; a
     [t('detail.stretch'), duration(a, now, stretchStart(a))],
     [t('detail.tokens'), a.tokens.toLocaleString(getLang())],
   ];
-  const { lines, remote } = useTerm(s.sid, a.id, !closing);
+  const member = s.team?.members.find(member => member.id === a.id);
+  const { lines, remote } = useTerm(s.sid, a.id, !closing && !s.team);
   const items = useMemo(() => termItems(lines), [lines]);
   const term = `${s.sid}/${a.id}`;
   // a running call's time ticks every second; the snapshot's `now` is enough otherwise
@@ -94,8 +95,11 @@ export function DetailPanel({ s, a, now, closing, onClose }: { s: SessionView; a
             })}</ol>
           </div>
           <div className="agent-term">
-            <LiveTerm key={term} items={items} remote={remote} cwd={s.cwd} jump={jump?.term === term ? jump : null}
-              asking={a.activeTools.filter(x => x.name === 'AskUserQuestion').map(x => x.id)} />
+            {s.team ? <div className="lterm">
+              <div className="tbar"><b>{t(member ? 'team.output' : 'team.title')}</b></div>
+              <div className="tlog team-response" tabIndex={0}>{member ? teamMemberOutput(member) || t('team.noResponse') : s.team.goal}</div>
+            </div> : <LiveTerm key={term} items={items} remote={remote} cwd={s.cwd} jump={jump?.term === term ? jump : null}
+              asking={a.activeTools.filter(x => x.name === 'AskUserQuestion').map(x => x.id)} />}
             {a.id === 'main' && s.ask && <AskForm key={s.ask.id} ask={s.ask} />}
           </div>
         </div>

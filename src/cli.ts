@@ -24,6 +24,11 @@ try {
     case 'simulate':
       await simulate(cfg, rest);
       break;
+    case 'team': {
+      const { teamCommand } = await import('./team/cli.ts');
+      await teamCommand(cfg, rest);
+      break;
+    }
     case 'install': {
       const hook = repoFile('hook/fv-hook.sh');
       console.log(install(cfg.settingsPath, hookCommand(hook, cfg.spoolDir), hookCommand(repoFile('hook/fv-ask.sh'), cfg.portFile!)));
@@ -37,7 +42,7 @@ try {
       console.log(doctor(cfg));
       break;
     default:
-      console.error('usage: node src/cli.ts serve [--port N] | simulate [x.jsonl] [--copies N] [--speed X] [--scenario pixel|hybrid|done|fire|ask|team] | install | uninstall | doctor');
+      console.error('usage: node src/cli.ts serve [--port N] | team run --goal "…" | team mcp --lead claude | team history [--project PATH] | simulate [x.jsonl] [--copies N] [--speed X] [--scenario pixel|hybrid|done|fire|ask|team] | install | uninstall | doctor');
       process.exitCode = 1;
   }
 } catch (e) {

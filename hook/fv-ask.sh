@@ -4,6 +4,7 @@
 # error or no answer (204): prints nothing and exits 0, so the terminal's own dialog decides.
 # Usage: fv-ask.sh <port file>   (`node src/cli.ts install` writes the command, `serve` writes the file)
 #        fv-ask.sh               (the plugin): <config>/foreman-vision/port, where `serve` writes it
+[ "${FV_TEAM_MANAGED:-}" = 1 ] && exit 0
 command -v jq >/dev/null 2>&1 || exit 0
 port=$(tr -cd '0-9' 2>/dev/null < "${1:-${CLAUDE_CONFIG_DIR:-$HOME/.claude}/foreman-vision/port}")
 [ -n "$port" ] || exit 0

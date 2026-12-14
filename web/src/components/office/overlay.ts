@@ -1,4 +1,5 @@
 import { getLang, t } from '../../logic/i18n.ts';
+import { HARNESS_NAMES, type DialogueLine } from '../../logic/dialogue.ts';
 import { doneSide, keepInside, offOwn, shiftOff } from '../../logic/labels.ts';
 import type { Rect } from '../../logic/layout.ts';
 import { lottieFrame } from '../../lottie.ts';
@@ -22,7 +23,7 @@ function html(l: Label): [cls: string, html: string] {
       // the icon's canvas has as many px as the text px it shows (styles.css .bub canvas), so its pixels scale evenly
       if (l.line) return ['bub line', `<canvas width="7" height="7"></canvas><div class="msg ${cls}">${esc(l.lines[0])}</div>${tail}`];
       const msg = l.lines.map((t, i) => {
-        const m = i === 0 ? t.match(/^([\w-]+:)(.*)$/) : null;
+        const m = i === 0 ? t.match(/^([\p{L}\p{N}_-]+:)(.*)$/u) : null;
         return m ? `<span class="${cls}">${esc(m[1])}</span>${esc(m[2])}` : esc(t);
       }).join('<br>');
       return [`bub${l.compact ? ' compact' : ''}`, `<canvas width="10" height="10"></canvas><div><small>${esc(l.head)}</small><div class="msg">${msg}</div></div>${tail}`];
@@ -38,6 +39,36 @@ const place = (e: HTMLElement, x: number, y: number) => {
   if (e.style.left !== left) e.style.left = left;
   if (e.style.top !== top) e.style.top = top;
 };
+
+export interface SpeechAnchor { x: number; head: number; feet: number }
+
+/** Dialogue has its own stable, live node. Only its position changes as a sprite walks. */
+export function syncSpeech(box: El, line: DialogueLine | null, anchor: SpeechAnchor | undefined, scale: number): void {
+  if (box.hidden !== !line) box.hidden = !line;
+  if (!line) return;
+  const [heading, message, tail] = box.children as HTMLCollectionOf<HTMLElement>;
+  const to = line.to === 'all' ? t('team.everyone') : HARNESS_NAMES[line.to];
+  const title = `${HARNESS_NAMES[line.from]} → ${to}`;
+  if (heading.textContent !== title) heading.textContent = title;
+  const preview = line.text || t('team.speechDetails');
+  if (message.textContent !== preview) message.textContent = preview;
+  if (box.dataset.line !== line.key) {
+    box.dataset.line = line.key;
+    box.dataset.speaker = line.from;
+  }
+  tail.hidden = !anchor;
+  if (!anchor) { place(box, 8, 8); return; }
+
+  const { clientWidth: width, clientHeight: height } = box.parentElement!;
+  const w = box.offsetWidth, h = box.offsetHeight, x = anchor.x * scale;
+  const left = Math.max(8, Math.min(width - w - 8, x - w / 2));
+  const above = anchor.head * scale - h - 8, below = anchor.feet * scale + 8;
+  const useBelow = above < 8 && below + h <= height - 8;
+  place(box, left, Math.max(8, Math.min(height - h - 8, useBelow ? below : above)));
+  tail.classList.toggle('up', useBelow);
+  const tip = Math.round(Math.max(9, Math.min(w - 9, x - left))) + 'px';
+  if (tail.style.left !== tip) tail.style.left = tip;
+}
 
 /** The overlay's text size in CSS px per text px: the office scale, but never below 2 so text stays readable. */
 export const textScale = (scale: number): number => Math.max(scale, 2);

@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useRef, useState, type ComponentType } from 'react';
 import { DetailPanel, StageList } from './components/DetailPanel.tsx';
 import { Header } from './components/Header.tsx';
+import { TeamPanel } from './components/TeamPanel.tsx';
 import { HybridView } from './components/HybridView.tsx';
 import { KanbanView } from './components/KanbanView.tsx';
 import { PixelView } from './components/PixelView.tsx';
@@ -74,7 +75,14 @@ export function App() {
   const justHidden = live.snap ? newlyHidden(hiddenSeen.current, live.snap.sessions, live.snap.serverTime).collapse.join() : '';
   const falling = useMemo(() => new Set([...collapsing, ...justHidden.split(',').filter(Boolean)]), [collapsing, justHidden]);
   const held = useHeld(live.snap);
-  const snap = useMemo(() => held && { ...held, sessions: visibleSessions(held.sessions, falling) }, [held, falling]);
+  const teamLabel = t('team.name');
+  const snap = useMemo(() => held && {
+    ...held,
+    sessions: visibleSessions(held.sessions, falling).map(s => s.team ? {
+      ...s,
+      agents: s.agents.map(a => a.id === 'main' ? { ...a, label: teamLabel } : a),
+    } : s),
+  }, [held, falling, teamLabel]);
   const { numbers, fresh: freshFloors } = useFloors(snap);
   floorNums.current = numbers;
   const prevAlerts = useRef<Set<string> | null>(null);
@@ -132,6 +140,7 @@ export function App() {
             : <View key={cut} sessions={sessions} floor={floor} collapsing={falling} numbers={numbers} style={settings.style} ctxWindow={settings.ctxWindow} isoZoom={settings.isoZoom} onIsoAuto={setIsoAuto} selected={selected}
                 onSelect={(sid, key) => select(agentKey(sid, key))} onList={(sid, room) => { setSelected(null); setList({ sid, room }); }} />}
         </div>
+        {floor?.team && <TeamPanel key={floor.sid} team={floor.team} />}
       </main>
       {pop && <DetailPanel s={pop.s} a={pop.a} now={pop.now} closing={!detail} onClose={() => select(null)} />}
       {listFloor && list && <StageList s={listFloor} room={list.room} onPick={key => select(agentKey(listFloor.sid, key))} onClose={() => setList(null)} />}
