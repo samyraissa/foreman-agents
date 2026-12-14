@@ -1,6 +1,6 @@
 # Installing foreman-vision
 
-Steps for a coding agent (or a person) installing foreman-vision into Claude Code. Ask your agent: *"Install foreman-vision by following https://raw.githubusercontent.com/ilkemerol/foreman-vision-pub/main/INSTALL.md"*.
+Steps for a coding agent (or a person) installing foreman-vision into Claude Code. Ask your agent: *"Install foreman-vision by following https://raw.githubusercontent.com/samyraissa/foreman-agents/main/INSTALL.md"*.
 
 foreman-vision installs one of two ways:
 
@@ -9,7 +9,7 @@ foreman-vision installs one of two ways:
 
 Never both on one machine: both hooks run, and every event is spooled twice.
 
-The browser UI is prebuilt in `web/dist`, so neither method needs `npm install`.
+The browser UI is prebuilt in `web/dist`, so the dashboard and the Claude Code hooks need no `npm install`. Team mode (`node src/cli.ts team run`) needs two npm packages, so it runs only from a repo clone, after step 4 installs them.
 
 Paths below say `~/.claude`. When `CLAUDE_CONFIG_DIR` is set, Claude Code and foreman-vision use that folder instead, and so do the commands below (`c` in them).
 
@@ -57,16 +57,16 @@ This repo is its own plugin marketplace, named `foreman-vision`, with one plugin
 
 ```sh
 m=$(claude plugin marketplace list --json)
-if printf '%s' "$m" | jq -e '.[] | select(.name == "foreman-vision" and .repo == "ilkemerol/foreman-vision-pub")' >/dev/null; then
+if printf '%s' "$m" | jq -e '.[] | select(.name == "foreman-vision" and .repo == "samyraissa/foreman-agents")' >/dev/null; then
   claude plugin marketplace update foreman-vision
 elif printf '%s' "$m" | jq -e '.[] | select(.name == "foreman-vision")' >/dev/null; then
   echo "STOP: a marketplace named foreman-vision exists with another source"
 else
-  claude plugin marketplace add ilkemerol/foreman-vision-pub
+  claude plugin marketplace add samyraissa/foreman-agents
 fi
 ```
 
-On `STOP`, show the user `claude plugin marketplace list --json` and ask what to do. Do not remove their marketplace, and do not go on. Otherwise install the plugin, or update it if it is already there:
+On `STOP`, show the user `claude plugin marketplace list --json` and ask what to do. Do not remove their marketplace, and do not go on. If its source is `ilkemerol/foreman-vision-pub`, the original project this one is forked from, the user can switch with `claude plugin marketplace remove foreman-vision` and run this step again; ask first. Otherwise install the plugin, or update it if it is already there:
 
 ```sh
 if claude plugin list --json | jq -e '.[] | select(.id == "foreman-vision@foreman-vision")' >/dev/null; then
@@ -80,14 +80,14 @@ The hooks come with the plugin and load with it. Nothing goes into `settings.jso
 
 ## 4. Repo clone: clone and install the hooks
 
-Ask the user where the clone should go; `~/foreman-vision-pub` is a good default. Never put it under `~/.claude/skills/`: Claude Code loads a folder there as a plugin too, and its hooks would run next to the ones `install` writes.
+Ask the user where the clone should go; `~/foreman-agents` is a good default. Never put it under `~/.claude/skills/`: Claude Code loads a folder there as a plugin too, and its hooks would run next to the ones `install` writes.
 
 ```sh
-d="$HOME/foreman-vision-pub"   # the folder the user chose
+d="$HOME/foreman-agents"   # the folder the user chose
 case "$d" in "${CLAUDE_CONFIG_DIR:-$HOME/.claude}/skills/"*) echo "STOP: $d is under the skills folder" ;;
   *) if [ -d "$d/.git" ]; then git -C "$d" pull --ff-only
      elif [ -e "$d" ]; then echo "STOP: $d exists but is not a git clone"
-     else git clone https://github.com/ilkemerol/foreman-vision-pub.git "$d"
+     else git clone https://github.com/samyraissa/foreman-agents.git "$d"
      fi ;;
 esac
 ```
@@ -95,8 +95,14 @@ esac
 On `STOP`, ask the user for another folder. Do not delete anything. Then merge the hooks into `settings.json`:
 
 ```sh
-d="$HOME/foreman-vision-pub"   # the same folder
+d="$HOME/foreman-agents"   # the same folder
 node "$d/src/cli.ts" install
+```
+
+Then install the two runtime packages team mode needs (`@modelcontextprotocol/sdk` and `zod`), without the dev dependencies:
+
+```sh
+npm --prefix "$d" ci --omit=dev
 ```
 
 It prints `written, backup: <file>`, `written` (no `settings.json` existed) or `no change`. It registers `hook/fv-hook.sh` for eleven hook events, and the answer hook `hook/fv-ask.sh` for `PermissionRequest` on `AskUserQuestion`, with absolute paths, replacing entries that point at an older clone. If the folder moves later, or `spool-dir` changes, run it again.
@@ -145,7 +151,7 @@ node "$p/src/cli.ts" doctor
 Repo clone:
 
 ```sh
-d="$HOME/foreman-vision-pub"   # the clone folder from step 4
+d="$HOME/foreman-agents"   # the clone folder from step 4
 node "$d/src/cli.ts" doctor
 ```
 
@@ -164,7 +170,7 @@ bash "$p/bin/fv-server.sh" start
 For a repo clone:
 
 ```sh
-d="$HOME/foreman-vision-pub"   # the clone folder from step 4
+d="$HOME/foreman-agents"   # the clone folder from step 4
 bash "$d/bin/fv-server.sh" start
 ```
 
@@ -201,7 +207,7 @@ rm -f "${CLAUDE_CONFIG_DIR:-$HOME/.claude}/foreman-vision/plugin-root"
 Repo clone:
 
 ```sh
-d="$HOME/foreman-vision-pub"   # the clone folder
+d="$HOME/foreman-agents"   # the clone folder
 bash "$d/bin/fv-server.sh" stop
 node "$d/src/cli.ts" uninstall
 ```

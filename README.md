@@ -196,27 +196,28 @@ To lead a team from your own Antigravity session, add the following entry to the
 Ask your agent:
 
 ```text
-Install foreman-vision by following https://raw.githubusercontent.com/ilkemerol/foreman-vision-pub/main/INSTALL.md
+Install foreman-vision by following https://raw.githubusercontent.com/samyraissa/foreman-agents/main/INSTALL.md
 ```
 
 [INSTALL.md](INSTALL.md) checks the tools, finds an earlier install, installs foreman-vision the way you choose and runs the checks.
 
-There are two ways to install it by hand. Pick one: with both on one machine, both hooks run and every event is spooled twice. The browser UI is prebuilt in `web/dist`, so neither needs `npm install`.
+There are two ways to install it by hand. Pick one: with both on one machine, both hooks run and every event is spooled twice. The browser UI is prebuilt in `web/dist`, so the dashboard and the hooks need no `npm install`. [Team mode](#run-a-team) runs from a clone and needs `npm ci --omit=dev` there.
 
 **As a plugin (recommended).** This repo is its own plugin marketplace:
 
 ```bash
-claude plugin marketplace add ilkemerol/foreman-vision-pub
+claude plugin marketplace add samyraissa/foreman-agents
 claude plugin install foreman-vision@foreman-vision
 ```
 
-Inside a session the same is `/plugin marketplace add ilkemerol/foreman-vision-pub` and `/plugin install foreman-vision@foreman-vision`. Then restart Claude Code, or run `/reload-plugins`. The hooks come with the plugin; there is nothing to merge into `settings.json`. Start the view with `/foreman-vision start`, which prints the URL; `/foreman-vision stop`, `status` and `url` do the rest. Update with `claude plugin update foreman-vision@foreman-vision`, then `/reload-plugins` or a restart. Third-party marketplaces do not update on their own by default; turn that on under `/plugin` > Marketplaces. [CHANGELOG.md](CHANGELOG.md) lists what each update brings.
+Inside a session the same is `/plugin marketplace add samyraissa/foreman-agents` and `/plugin install foreman-vision@foreman-vision`. Then restart Claude Code, or run `/reload-plugins`. The hooks come with the plugin; there is nothing to merge into `settings.json`. Start the view with `/foreman-vision start`, which prints the URL; `/foreman-vision stop`, `status` and `url` do the rest. Update with `claude plugin update foreman-vision@foreman-vision`, then `/reload-plugins` or a restart. Third-party marketplaces do not update on their own by default; turn that on under `/plugin` > Marketplaces. [CHANGELOG.md](CHANGELOG.md) lists what each update brings.
 
 **From a clone.** Clone it anywhere except under `~/.claude/skills/`, where Claude Code would also load it as a plugin:
 
 ```bash
-git clone https://github.com/ilkemerol/foreman-vision-pub.git
-cd foreman-vision-pub
+git clone https://github.com/samyraissa/foreman-agents.git
+cd foreman-agents
+npm ci --omit=dev             # only for team mode: @modelcontextprotocol/sdk and zod
 node src/cli.ts install       # adds the hooks to ~/.claude/settings.json (backup first)
 node src/cli.ts doctor        # checks jq, curl, the plugin, the hook entries, the answer hook and the spool folder
 node src/cli.ts serve         # http://127.0.0.1:4780/
@@ -376,7 +377,9 @@ Product names and logos shown by the couriers (Microsoft 365, Teams, Outlook, Go
 
 ## Contributing
 
-Bug reports and ideas are welcome in the [issue tracker](https://github.com/ilkemerol/foreman-vision-pub/issues). Pull requests are open to collaborators only, so GitHub won't let you open one from a fork.
+Bug reports and ideas are welcome in the [issue tracker](https://github.com/samyraissa/foreman-agents/issues).
+
+This repo is a fork of [ilkemerol/foreman-vision-pub](https://github.com/ilkemerol/foreman-vision-pub) by İlkem Erol, which adds team mode and the Brazilian Portuguese UI.
 
 ## License
 
