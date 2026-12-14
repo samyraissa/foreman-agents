@@ -11,11 +11,40 @@ export function applyTeamUpdate(view: TeamView | undefined, update: TeamUpdate, 
       messages: [],
       tasks: [],
       requests: [],
+      ...(update.coordinator && { squad: { coordinator: update.coordinator } }),
       ...(trackDialogue && { dialogue: [] }),
     };
   }
   if (!view) return;
   switch (update.kind) {
+    case 'plan':
+      if (view.squad) view.squad = { ...view.squad, plan: update.plan };
+      break;
+    case 'consensus': {
+      const squad = view.squad;
+      const plan = squad?.plan;
+      if (!squad || !plan) break;
+      const next = [...(plan.consensus ?? []).filter(entry => entry.member !== update.consensus.member), update.consensus];
+      view.squad = { ...squad, plan: { ...plan, consensus: next } };
+      view.dialogue?.push({ kind: 'consensus', member: update.consensus.member, status: update.consensus.status, revision: update.revision });
+      break;
+    }
+    case 'war_room': {
+      if (!view.squad) break;
+      const rooms = view.squad.war_rooms ? [...view.squad.war_rooms] : [];
+      const index = rooms.findIndex(room => room.id === update.war_room.id);
+      if (index < 0) rooms.push(update.war_room);
+      else rooms[index] = update.war_room;
+      view.squad = { ...view.squad, war_rooms: rooms };
+      view.dialogue?.push({
+        kind: 'war_room',
+        id: update.war_room.id,
+        event: update.event,
+        actor: update.actor,
+        ...(update.event === 'note' ? { noteIndex: Math.max(0, update.war_room.notes.length - 1) } : {}),
+      });
+      break;
+    }
     case 'member':
       view.members = view.members.map(member => member.id === update.member.id ? update.member : member);
       break;

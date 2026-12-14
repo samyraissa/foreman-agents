@@ -86,7 +86,7 @@ export async function teamCommand(config: Config, [action, ...argv]: string[]) {
   process.on('SIGINT', cancel).on('SIGTERM', cancel);
   try {
     const result = await runTeam({
-      cwd, goal, members, lead, maxTurns, spoolDir: config.spoolDir, signal: controller.signal, run,
+      cwd, goal, members, lead, squad: true, maxTurns, spoolDir: config.spoolDir, signal: controller.signal, run,
       external: interactive ? stdioLead(lead!, cancel) : undefined,
       onStart: sid => (interactive ? console.error : console.log)(`Team ${sid}\nDashboard: http://127.0.0.1:${config.port}/?session=${sid}`),
     });
@@ -95,6 +95,8 @@ export async function teamCommand(config: Config, [action, ...argv]: string[]) {
       const output = member.output.replace(/[\u0000-\u0008\u000b-\u001f\u007f-\u009f]/g, '');
       console.log(`\n${member.id} · ${member.status} · ${member.turns} turn(s)\n${output}`);
     }
+    if (result.needsPlan) console.error('The coordinator did not publish a squad plan.');
+    if (result.openWarRoom) console.error('An active war room was left unresolved.');
     if (result.unfinished) console.error(`Unfinished tasks: ${result.unfinished}`);
     if (result.failedRequests) console.error(`Failed requests: ${result.failedRequests}`);
     if (result.unobserved) console.error(`Request results awaiting delivery: ${result.unobserved}`);

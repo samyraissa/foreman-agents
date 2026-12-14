@@ -9,14 +9,34 @@ export function dialogueLines(team?: TeamView): DialogueLine[] {
   if (!team?.dialogue?.length) return [];
   const messages = new Map(team.messages.map(message => [message.id, message]));
   const requests = new Map(team.requests?.map(request => [request.id, request]));
+  const warRooms = new Map(team.squad?.war_rooms?.map(room => [room.id, room]));
   return team.dialogue.flatMap(ref => {
-    const key = `${ref.kind}:${ref.id}`;
     if (ref.kind === 'message') {
       const message = messages.get(ref.id);
-      return message ? [{ key, from: message.from, to: message.to, text: speechPreview(message.text) }] : [];
+      return message ? [{ key: `message:${ref.id}`, from: message.from, to: message.to, text: speechPreview(message.text) }] : [];
+    }
+    if (ref.kind === 'consensus') {
+      const vote = team.squad?.plan?.consensus?.find(entry => entry.member === ref.member);
+      const label = ref.status === 'agreed' ? 'Agreed on plan' : 'Plan concern';
+      const detail = vote?.note ? `${label}: ${vote.note}` : label;
+      return [{ key: `consensus:${ref.revision}:${ref.member}:${ref.status}`, from: ref.member, to: 'all', text: speechPreview(detail) }];
+    }
+    if (ref.kind === 'war_room') {
+      const room = warRooms.get(ref.id);
+      if (!room) return [];
+      if (ref.event === 'open') {
+        return [{ key: `war_room:${ref.id}:open`, from: ref.actor, to: 'all', text: speechPreview(`War room: ${room.topic}`) }];
+      }
+      if (ref.event === 'note') {
+        const note = room.notes[ref.noteIndex ?? -1];
+        if (!note) return [];
+        return [{ key: `war_room:${ref.id}:note:${ref.noteIndex ?? 0}`, from: note.from, to: 'all', text: speechPreview(`${note.stance}: ${note.proposal}`) }];
+      }
+      return [{ key: `war_room:${ref.id}:resolve`, from: ref.actor, to: 'all', text: speechPreview(room.decision ?? room.topic) }];
     }
     const request = requests.get(ref.id);
     if (!request) return [];
+    const key = `${ref.kind}:${ref.id}`;
     return ref.kind === 'reply' ? [{ key, from: request.to, to: request.from, text: speechPreview(request.result) }]
       : [{ key, from: request.from, to: request.to, text: speechPreview(request.brief) }];
   });

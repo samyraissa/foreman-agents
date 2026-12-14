@@ -3,6 +3,7 @@ import { EventEmitter, once } from 'node:events';
 import type { Harness, RequestKind, TeamRequest, TeamUpdate, TeamView } from '../../shared/team.ts';
 import { assertPathsAvailable, projectPaths } from './paths.ts';
 import { isPending } from './state.ts';
+import { assertWorkReady } from './coordination.ts';
 
 const ROUTES: Record<RequestKind, Harness[]> = {
   analysis: ['opencode', 'antigravity', 'claude', 'codex'],
@@ -61,7 +62,11 @@ export class TeamRequests {
   open(from: Harness, input: RequestInput) {
     if (this.all.length >= MAX_REQUESTS) throw new Error('Team request limit reached');
     const files = projectPaths(input.files);
-    if (input.kind === 'delegate') assertPathsAvailable(this.view, files);
+    if (input.kind === 'delegate') {
+      assertWorkReady(this.view);
+      if (this.view.squad && !files.length) throw new Error('Reserve the paths that this write delegation may edit');
+      assertPathsAvailable(this.view, files);
+    }
     const to = this.route(from, input);
     return this.save({ id: randomUUID(), from, to, kind: input.kind, brief: input.brief, files, status: 'queued', result: '' });
   }
@@ -88,12 +93,15 @@ export class TeamRequests {
     return this.read(member, id);
   }
 
-  finish(member: Harness, id: string, status: 'completed' | 'failed', result: string) {
+  finish(member: Harness, id: string, status: 'completed' | 'failed', result: string, verification?: string) {
     const request = this.find(member, id);
     if (request.to !== member) throw new Error('Only the assigned teammate can finish this request');
-    if (request.status === status && request.result === result) return request;
+    if (request.status === status && request.result === result && request.verification === verification) return request;
     if (request.status !== 'running') throw new Error('Request is not running');
-    return this.save({ ...request, status, result }, true);
+    if (this.view.squad && request.kind === 'delegate' && status === 'completed' && !verification) {
+      throw new Error('Record verification evidence before finishing the delegation');
+    }
+    return this.save({ ...request, status, result, ...(verification && { verification }) }, true);
   }
 
   failUnfinished(ids: string[], result: string) {
@@ -105,9 +113,17 @@ export class TeamRequests {
   private route(from: Harness, input: RequestInput) {
     const preferences = input.to ? [input.to] : ROUTES[input.kind];
     const pending = this.all.filter(isPending);
-    const to = preferences.find(candidate => this.hasCapacity(candidate) && !reaches(pending, candidate, from));
-    if (!to) throw new Error('No eligible teammate for this request. Check active requests and remaining turns.');
-    return to;
+    const eligible = preferences.filter(candidate => this.hasCapacity(candidate) && !reaches(pending, candidate, from));
+    if (!eligible.length) throw new Error('No eligible teammate for this request. Check active requests and remaining turns.');
+    if (input.to) return eligible[0];
+    const activeLoad = (candidate: Harness) => pending.filter(request => request.to === candidate).length;
+    const priorBrainstorms = (candidate: Harness) => input.kind === 'brainstorm'
+      ? this.all.filter(request => request.kind === 'brainstorm' && request.from === from && request.to === candidate).length
+      : 0;
+    return eligible.sort((a, b) =>
+      priorBrainstorms(a) - priorBrainstorms(b)
+      || activeLoad(a) - activeLoad(b)
+      || preferences.indexOf(a) - preferences.indexOf(b))[0];
   }
 
   private hasCapacity(candidate: Harness) {
