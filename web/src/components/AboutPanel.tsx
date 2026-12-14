@@ -50,7 +50,7 @@ export function AboutPanel({ open, onClose }: { open: boolean; onClose: () => vo
             <div className="prod">
               <div className="t">foreman-vision<span className="v">{about ? versionText(about.version, about.commit) : '—'}</span></div>
               <p>{t('about.vision')}</p>
-              <p><a href="https://github.com/ilkemerol/foreman-vision-pub" target="_blank" rel="noreferrer">github.com/ilkemerol/foreman-vision-pub</a></p>
+              <p><a href="https://github.com/samyraissa/foreman-agents" target="_blank" rel="noreferrer">github.com/samyraissa/foreman-agents</a></p>
               <p className="tag">{t('about.tagline')}</p>
             </div>
             <div className={`prod${missing ? ' off' : ''}`}>
