@@ -162,12 +162,14 @@ daily work        intensive QA      released versions
 | Branch | What runs there | To move on |
 |---|---|---|
 | `develop` | **CI**: types, tests on Windows, macOS and Linux, the npm package, high-severity advisories, `web/dist` | a pull request to `staging` |
-| `staging` | **QA**: CI again, the tests 5 times on each system with Node 24 and 26, every simulator scenario in Chrome, a real plugin install, every dependency advisory and signature. **CodeQL** looks for security flaws | a pull request to `main`, once **QA passed** is green |
-| `main` | **Release**: CI once more, then the tag, the GitHub release and the npm package | |
+| `staging` | **QA**: CI again (without macOS), the tests 5 times on Windows, macOS and Linux with Node 24 and 26, every simulator scenario in Chrome, a real plugin install, every dependency advisory and signature. **CodeQL** looks for security flaws | a pull request to `main`, once **QA passed** is green |
+| `main` | **Release**: CI once more (without macOS), then the tag, the GitHub release and the npm package | |
 
 Contributions and fixes, urgent ones included, start on `develop`. The **Branch flow** check fails a pull request that skips a step. Merge with "Create a merge commit": a squash would leave the branches with different histories.
 
 GitHub enforces this once the three files in [`.github/rulesets`](../.github/rulesets) are imported, under Settings > Rules > Rulesets > New ruleset > Import a ruleset. They block force pushes and deletion on all three branches, and direct pushes to `staging` and `main`.
+
+GitHub sometimes has no free macOS runner and cancels the job after 15 minutes. The **Retry** workflow runs a CI or QA job again when it never got a runner, up to 5 times; a job that started and failed is never repeated. It works from the version on `main`.
 
 ### Releasing
 
