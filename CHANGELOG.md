@@ -5,6 +5,15 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## Unreleased
 
+### Added
+
+- Hermes Agent as a team member (`--agents …,hermes`), run over the Agent Client Protocol with the Foreman MCP server attached per session, resuming its session each turn and reporting its model and token usage.
+- Route tags: Team activity shows, on each member, task and request, the tier, the model (or the default model and its reasoning effort) and why the router chose it, in the dashboard's language. The CLI summary prints the same for members and lists every task with its route.
+- Antigravity follows the tiers with `--effort low|medium|high`, and its token usage is read from its result event.
+- A shared code graph: with graft installed, Foreman indexes the project once per run, outside the project, and offers `code_find`, `code_callers` and `code_skeleton` to every teammate.
+- Headroom compression of large team tool outputs (12,000 characters or more, at least 10% smaller) with `headroom_retrieve` for the originals, from `headroom mcp serve` or `FOREMAN_HEADROOM`.
+- A lean first-turn guide for every teammate, and the rtk commands to use when rtk is installed.
+
 ### Documentation
 
 - A shorter README: try it, install, run a team and fix common problems. The details moved to `docs/features.md`, `docs/team-mode.md` and `docs/reference.md`.

@@ -126,7 +126,7 @@ node src/cli.ts team run --project /path/to/project --agents claude,codex --goal
 > [!IMPORTANT]
 > Team members work without asking you first. Codex edits files and runs commands inside the project, so commit your work before you start. Each agent uses your own account with its provider, and that usage may cost money.
 
-Permissions, model choice, shared memory and Antigravity setup are in [Team mode](docs/team-mode.md).
+Permissions, model choice, shared memory, token savings, and Hermes and Antigravity setup are in [Team mode](docs/team-mode.md).
 
 ## Something not working?
 

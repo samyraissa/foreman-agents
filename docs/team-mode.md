@@ -17,7 +17,7 @@ In a second terminal, start a team against the project where it should work.
 node src/cli.ts team run --project /path/to/project --goal "Add input validation and have another teammate review it"
 ```
 
-Codex and OpenCode run by default. Select additional members with `--agents codex,opencode,claude,antigravity`. Install the selected CLIs on PATH and ensure each can run a prompt with its configured provider. Foreman picks a model for each turn (see [Model routing and caches](#model-routing-and-caches)); `--codex-model`, `--opencode-model` (in `provider/model` form), `--claude-model`, and `--antigravity-model` fix one model for this run instead. Without `--project`, the CLI uses the current directory.
+Codex and OpenCode run by default. Select additional members with `--agents codex,opencode,claude,antigravity,hermes`. Install the selected CLIs on PATH and ensure each can run a prompt with its configured provider. Foreman picks a model for each turn (see [Model routing and caches](#model-routing-and-caches)); `--codex-model`, `--opencode-model` (in `provider/model` form), `--claude-model`, `--antigravity-model`, and `--hermes-model` fix one model for this run instead. Without `--project`, the CLI uses the current directory.
 
 Open the dashboard link printed by the command. The **Team activity** panel shows the shared goal, current member states, the task board, and the latest 30 messages. If you set a custom `--spool-dir` or dashboard `--port`, pass the same values to both commands.
 
@@ -37,22 +37,32 @@ Open the dashboard link printed by the command. The **Team activity** panel show
 
 Each turn gets a tier from what the member is about to do, and each harness runs that tier's model.
 
-| Tier | Turns | Claude Code | Codex |
-| --- | --- | --- | --- |
-| `deep` | the coordinator planning, reconciling plan concerns or resolving a war room; answering a `brainstorm` request | `opus` | `model_reasoning_effort="high"` |
-| `standard` | a member's first turn; answering `analysis`, `review` or `delegate` requests; a war room note; continuing a claimed task; the coordinator integrating results | `sonnet` | `medium` |
-| `light` | reading and answering new messages, with nothing else to do | `haiku` | `low` |
+| Tier | Turns | Claude Code | Codex | Antigravity |
+| --- | --- | --- | --- | --- |
+| `deep` | the coordinator planning, reconciling plan concerns or resolving a war room; answering a `brainstorm` request | `opus` | `model_reasoning_effort="high"` | `--effort high` |
+| `standard` | a member's first turn; answering `analysis`, `review` or `delegate` requests; a war room note; continuing a claimed task; the coordinator integrating results | `sonnet` | `medium` | `medium` |
+| `light` | reading and answering new messages, with nothing else to do | `haiku` | `low` | `low` |
 
-- Codex keeps the model from its own configuration and only changes its reasoning effort. OpenCode and Antigravity keep their configured model unless you give them per-tier models.
-- `--claude-models light=MODEL,standard=MODEL,deep=MODEL` (any subset, also `--codex-models`, `--opencode-models`, `--antigravity-models`) replaces the model for those tiers. A tier you leave out keeps its default.
+- Codex and Antigravity keep the model from their own configuration and only change their reasoning effort. OpenCode and Hermes keep their configured model unless you give them per-tier models.
+- `--claude-models light=MODEL,standard=MODEL,deep=MODEL` (any subset, also `--codex-models`, `--opencode-models`, `--antigravity-models`, `--hermes-models`) replaces the model for those tiers. A tier you leave out keeps its default.
 - `--claude-model MODEL` (and the other `--<harness>-model` flags) fixes one model for every turn of that harness. `--route off` turns tiers off: each harness runs its configured model, or the one fixed with `--<harness>-model`.
 - Members resume their own harness session on every turn, so the provider's prompt cache holds the shared context. Changing model starts that cache over, so the router does not drop to a cheaper model while the cache is warm: Claude Code reports how long it keeps the cache (5 minutes or 1 hour), and the router keeps the stronger model until that time has passed. A cached read costs about a tenth of the normal input price, so staying is cheaper than re-reading the whole context uncached on a smaller model. A turn that needs a higher tier always gets it.
 - A routed `analysis` or `review` request (no `to`) that repeats an earlier completed one, with the same brief (ignoring case and spacing), the same files and the same file contents, is answered at once from that earlier result. Its `cachedFrom` field names the original request, and no teammate turn is spent. A result is reused only if its files did not change while the teammate worked on it. Requests about folders, `brainstorm` and `delegate` requests, and requests sent to a named teammate always reach a teammate.
-- At the end of a run the CLI prints each member's tier, model and token usage (input, the share read from cache, output, and cost when the harness reports it), the team total, and how many request results came from the cache. Team activity shows the same per member, and marks cached requests. Claude Code and Codex report usage; OpenCode's is read from its `step_finish` events.
+- Every routed turn carries a route tag: its tier, the model (or "default model" and the reasoning effort) and the reason, such as "plan the squad", "review request" or "inbox follow-up", plus "model fixed by flag" or "kept MODEL to reuse its warm prompt cache" when those apply. Team activity shows the tag on each member, and on each task and request with the route of the turn that last worked on it. The reason is shown in the dashboard's language.
+- At the end of a run the CLI prints each member's route and token usage (input, the share read from cache, output, and cost when the harness reports it), the team total, how many request results came from the cache, and each task with its owner and route. Claude Code, Codex, Antigravity and Hermes report usage; OpenCode's is read from its `step_finish` events.
+
+## Spending fewer tokens
+
+Every teammate shares the same helpers, whatever its harness:
+
+- **Code graph.** When [graft](https://www.npmjs.com/package/@nanonets/graft) is installed, Foreman indexes the project once per run (the index lives under the spool, never in the project, and graft runs with its usage stats off) and adds `code_find`, `code_callers` and `code_skeleton` to the team tools. Teammates read symbols, call edges and file APIs from one shared index instead of each reading whole files. graft keeps the index fresh as files change.
+- **Room memory.** Decisions, findings and handoffs are a graph of notes linked by run, file and explicit links, shared by every teammate and every later run (see [Project room history](#project-room-history)).
+- **Headroom.** When a [Headroom](https://docs.headroomlabs.ai) MCP server is available, team tool outputs of 12,000 characters or more reach teammates compressed, if that saves at least 10%, with a hash that `headroom_retrieve` turns back into the original. Foreman runs `headroom mcp serve` from PATH, or the command in `FOREMAN_HEADROOM` as a JSON array (for example `["python","/path/to/adapter.py"]`); `FOREMAN_HEADROOM=off` turns it off.
+- **Lean prompts.** Each first turn asks for the smallest complete change, short messages and answers, and the graph and memory before whole files. When rtk is on PATH, it also asks teammates to run shell commands through it (`rtk git status`, `rtk test npm test`) so their output stays short. Claude Code teammates also keep your own plugins and hooks, such as an `rtk` hook.
 
 ## Autonomous collaboration
 
-Use `--lead claude`, `--lead codex`, `--lead opencode`, or `--lead antigravity` to start one session and keep the other selected tools available on demand. Without a lead, all selected members start as usual. Each member can do the following with the Foreman MCP tools.
+Use `--lead claude`, `--lead codex`, `--lead opencode`, `--lead antigravity`, or `--lead hermes` to start one session and keep the other selected tools available on demand. Without a lead, all selected members start as usual. Each member can do the following with the Foreman MCP tools.
 
 - `request_create` sends an `analysis`, `brainstorm`, `review`, or `delegate` request with a brief. Set `to` to pick a teammate, or let Foreman choose an available teammate based on the request type. A routed analysis or review that repeats an earlier one on unchanged files comes back completed at once. Send brainstorm requests to different teammates for independent perspectives and synthesize their replies.
 - `request_wait` waits up to 20 seconds for a reply. Keep working or use `request_status` if the request is still pending. A result also wakes an available requester in a managed team. Teammates can open further requests, with cyclic dependencies and exhausted turns rejected.
@@ -89,6 +99,14 @@ node src/cli.ts team history --project /path/to/project --id MEMORY_ID
 ```
 
 Memory lookups run locally and on demand. New prompts carry only instructions for retrieving memory. Private messages and direct requests keep their existing delivery and journal behavior.
+
+## Hermes Agent
+
+Install [Hermes Agent](https://github.com/NousResearch/hermes-agent) so `hermes` is on PATH, and connect it to a provider once with `hermes model`. Foreman runs each Hermes turn over the Agent Client Protocol (`hermes acp`): the session gets the Foreman MCP server with that turn's token, so nothing is written to Hermes' `config.yaml`. Turns resume their session by ID. The session accepts file edits; Foreman refuses the risky commands Hermes asks permission for. Pick a model with `--hermes-model` or `--hermes-models`; the dashboard shows the model Hermes reports.
+
+```sh
+node src/cli.ts team run --project /path/to/project --agents codex,hermes --goal "Fix the bug and have Hermes verify it"
+```
 
 ## Google Antigravity
 
