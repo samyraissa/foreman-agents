@@ -1,0 +1,65 @@
+name: CI
+
+on:
+  push:
+    branches: [develop]
+  pull_request:
+  workflow_call: # release.yml runs the same checks before it publishes
+
+permissions:
+  contents: read
+
+jobs:
+  test:
+    name: Test (${{ matrix.os }}, Node ${{ matrix.node }})
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 15
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [windows-latest, macos-latest, ubuntu-latest]
+        node: [24]
+        include:
+          - os: ubuntu-latest
+            node: 22.18.0 # the oldest version package.json allows
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: ${{ matrix.node }}
+      - run: npm ci
+      - run: npm run typecheck
+      - run: npm test
+      - name: Install the npm package and start its MCP server
+        shell: bash
+        run: |
+          npm run pack:npm
+          npm install -g ./target/foreman-agents-*.tgz
+          # the server only starts when its agents are on PATH; the handshake never runs them
+          mkdir target/agents
+          for agent in claude codex; do cp "$(command -v node)" "target/agents/$agent$([ "$RUNNER_OS" = Windows ] && echo .exe)"; done
+          export PATH="$PWD/target/agents:$PATH"
+          init='{"jsonrpc":"2.0","id":1,"method":"initialize","params":{"protocolVersion":"2025-06-18","capabilities":{},"clientInfo":{"name":"ci","version":"1"}}}'
+          { echo "$init"; sleep 10; } | foreman-agents team mcp --lead claude --agents claude,codex | grep '"name":"foreman-team"'
+
+  package:
+    name: Dependencies and web/dist
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 24
+      - run: npm ci
+      - run: npm audit --audit-level=high
+      # users run the committed web/dist, so it must be exactly what the sources build
+      - run: npm run build
+      - name: Check that web/dist matches the build
+        run: |
+          git add -A web/dist
+          git diff --cached --stat --exit-code -- web/dist

@@ -1,3 +1,4 @@
+#!/usr/bin/env node
 import { existsSync } from 'node:fs';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -31,6 +32,8 @@ try {
     }
     case 'install': {
       const hook = repoFile('hook/fa-hook.sh');
+      // npx runs from a cache npm may empty, and settings.json would keep pointing into it
+      if (/[\\/]_npx[\\/]/.test(hook)) throw new Error('install needs a permanent copy, not npx: install the package with npm install -g (see the README), then run foreman-agents install');
       console.log(install(cfg.settingsPath, hookCommand(hook, cfg.spoolDir), hookCommand(repoFile('hook/fa-ask.sh'), cfg.portFile!)));
       console.log('restart any open Claude Code sessions: they do not pick up hooks added while they run');
       break;
@@ -42,7 +45,7 @@ try {
       console.log(doctor(cfg));
       break;
     default:
-      console.error('usage: node src/cli.ts serve [--port N] | team run --goal "…" | team mcp --lead claude | team history [--project PATH] | simulate [x.jsonl] [--copies N] [--speed X] [--scenario pixel|hybrid|done|fire|ask|team] | install | uninstall | doctor');
+      console.error('usage: foreman-agents (in a clone: node src/cli.ts) serve [--port N] | team run --goal "…" | team mcp --lead claude | team history [--project PATH] | simulate [x.jsonl] [--copies N] [--speed X] [--scenario pixel|hybrid|done|fire|ask|team] | install | uninstall | doctor');
       process.exitCode = 1;
   }
 } catch (e) {
