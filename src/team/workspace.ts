@@ -1,5 +1,7 @@
 import { randomUUID } from 'node:crypto';
 import { detectInterferences, routeOf, type Harness, type TeamTask, type TeamUpdate, type TeamView } from '../../shared/team.ts';
+import type { CodeGraph } from './codegraph.ts';
+import type { Headroom } from './headroom.ts';
 import type { RoomMemory } from './memory.ts';
 import {
   assertTaskCohesive, assertWorkReady, consensusSummary, draftPlan, noteWarRoom, openWarRoom, recordConsensus, resolveWarRoom,
@@ -20,7 +22,8 @@ export class TeamWorkspace {
   private readonly cursors = new Map<Harness, number>();
   readonly connected = new Set<Harness>();
   readonly requests: TeamRequests;
-  readonly room?: { memory: RoomMemory; run: string };
+  /** Shared across turns and teammates: room memory for decisions, the code graph when graft is installed, and Headroom compression. */
+  readonly room?: { memory: RoomMemory; run: string; graph?: CodeGraph; headroom?: Headroom };
 
   constructor(view: TeamView, record: (update: TeamUpdate) => void, wake: () => void,
     options: RequestOptions = { maxTurns: 12 }, room?: TeamWorkspace['room']) {

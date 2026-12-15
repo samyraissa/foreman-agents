@@ -5,6 +5,9 @@ import { flag, num, type Config } from '../config.ts';
 import { createHarnessRunner } from './harness.ts';
 import { memberServer, memorySearchInput } from './mcp.ts';
 import { RoomMemory } from './memory.ts';
+import { CodeGraph, graftCommand } from './codegraph.ts';
+import { efficiencyGuide, rtkInstalled } from './efficiency.ts';
+import { Headroom, headroomCommand } from './headroom.ts';
 import { ModelRouter, parseTierModels, routeReason } from './router.ts';
 import { runTeam } from './run.ts';
 import { addUsage, usageText } from './usage.ts';
@@ -157,6 +160,14 @@ export function reportRun(result: TeamOutcome, interactive: boolean, aborted: bo
   if (!result.ok) process.exitCode = aborted ? 130 : 1;
 }
 
+/** What every teammate shares to spend fewer tokens: the code graph, Headroom and the efficiency guide, closed together. */
+export async function teamHelpers(spoolDir: string, cwd: string, commands = { graft: graftCommand(), headroom: headroomCommand(), rtk: rtkInstalled() }) {
+  const graph = CodeGraph.open(spoolDir, cwd, commands.graft);
+  const headroom = await Headroom.start(commands.headroom);
+  const close = async () => { await graph?.close(); await headroom?.close(); };
+  return { graph, headroom, guide: efficiencyGuide(commands.rtk), close };
+}
+
 /** Runs the team; harnesses start through runners, which tests replace with fakes. */
 export async function runCommand(config: Config, cwd: string, interactive: boolean, { lead, goal, members, maxTurns, router }: ReturnType<typeof teamOptions>,
   runners: (members: Harness[]) => Parameters<typeof runTeam>[0]['run'] = createHarnessRunner) {
@@ -164,14 +175,17 @@ export async function runCommand(config: Config, cwd: string, interactive: boole
   const controller = new AbortController();
   const cancel = () => controller.abort();
   process.on('SIGINT', cancel).on('SIGTERM', cancel);
+  const { graph, headroom, guide, close } = await teamHelpers(config.spoolDir, cwd);
   try {
     const result = await runTeam({
       cwd, goal, members, lead, squad: true, maxTurns, spoolDir: config.spoolDir, signal: controller.signal, run, router,
+      graph, headroom, guide,
       external: interactive ? stdioLead(lead!, cancel) : undefined,
       onStart: sid => (interactive ? console.error : console.log)(`Team ${sid}\nDashboard: http://127.0.0.1:${config.port}/?session=${sid}`),
     });
     reportRun(result, interactive, controller.signal.aborted);
   } finally {
     process.removeListener('SIGINT', cancel).removeListener('SIGTERM', cancel);
+    await close();
   }
 }
