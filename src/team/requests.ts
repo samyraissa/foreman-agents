@@ -8,10 +8,10 @@ import { isPending } from './state.ts';
 import { assertWorkReady } from './coordination.ts';
 
 const ROUTES: Record<RequestKind, Harness[]> = {
-  analysis: ['opencode', 'antigravity', 'claude', 'codex'],
-  brainstorm: ['claude', 'antigravity', 'codex', 'opencode'],
-  review: ['codex', 'opencode', 'claude', 'antigravity'],
-  delegate: ['codex', 'opencode', 'claude', 'antigravity'],
+  analysis: ['opencode', 'antigravity', 'hermes', 'claude', 'codex'],
+  brainstorm: ['claude', 'antigravity', 'codex', 'hermes', 'opencode'],
+  review: ['codex', 'opencode', 'claude', 'hermes', 'antigravity'],
+  delegate: ['codex', 'opencode', 'claude', 'antigravity', 'hermes'],
 };
 const MAX_REQUESTS = 32;
 export const REQUEST_BATCH = 2;

@@ -60,6 +60,7 @@ const ROLES: Record<Harness, string> = {
   opencode: 'Start with discovery or independent verification. Coordinate with the implementation lead before editing shared files.',
   claude: 'Coordinate the work and independently check integration gaps. Coordinate before editing shared files.',
   antigravity: 'Offer independent analysis and strategy. Coordinate before editing shared files.',
+  hermes: 'Research and verify independently, and keep lasting findings in room memory. Coordinate before editing shared files.',
 };
 
 const SQUAD_STRENGTHS: Record<Harness, string> = {
@@ -67,6 +68,7 @@ const SQUAD_STRENGTHS: Record<Harness, string> = {
   opencode: 'Strong at codebase discovery, edge-case testing, and independent verification.',
   claude: 'Strong at architecture synthesis, integration checks, and quality review.',
   antigravity: 'Strong at systems analysis, design tradeoffs, and performance/quality improvements.',
+  hermes: 'Strong at tool-heavy research, long-running investigation, and independent verification.',
 };
 
 function squadInstructions(squad: SquadView | undefined, member: Harness) {

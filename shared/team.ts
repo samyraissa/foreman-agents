@@ -1,4 +1,4 @@
-export const HARNESSES = ['codex', 'opencode', 'claude', 'antigravity'] as const;
+export const HARNESSES = ['codex', 'opencode', 'claude', 'antigravity', 'hermes'] as const;
 export type Harness = typeof HARNESSES[number];
 export type MemberStatus = 'queued' | 'working' | 'idle' | 'done' | 'failed';
 
