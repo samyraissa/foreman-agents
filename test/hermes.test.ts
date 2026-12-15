@@ -1,10 +1,12 @@
 import assert from 'node:assert/strict';
+import { spawn } from 'node:child_process';
+import { once } from 'node:events';
 import { mkdtempSync, readFileSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { test } from 'node:test';
 import { executeHermes } from '../src/team/harness.ts';
-import { hermesTurn, hermesUsage } from '../src/team/hermes.ts';
+import { AcpClient, hermesTurn, hermesUsage } from '../src/team/hermes.ts';
 
 const fake = [process.execPath, join(import.meta.dirname, 'fixtures', 'fake-acp.mjs')];
 
@@ -72,6 +74,19 @@ test('a Hermes agent that dies or fails without details still explains itself', 
   await assert.rejects(hermesTurn(fake, turn({ prompt: 'CRASH' }), []), /boom from hermes/);
   await assert.rejects(hermesTurn(fake, turn({ prompt: 'SILENT' }), []), /Hermes exited with code 1/);
   await assert.rejects(hermesTurn(fake, turn({ prompt: 'PLAIN' }), []), /^Error: Plain failure$/);
+});
+
+test('a refused Hermes turn says when the session it resumed may be gone', async t => {
+  const { turn } = setup(t);
+  await assert.rejects(hermesTurn(fake, turn({ session: 'gone' }), []), /no longer has session gone/);
+  await assert.rejects(hermesTurn(fake, turn({ prompt: 'REFUSE' }), []), /^Error: Hermes refused the turn$/);
+});
+
+test('a call to a Hermes that already exited fails at once instead of waiting for the turn to time out', { timeout: 20_000 }, async () => {
+  const child = spawn(process.execPath, ['-e', 'process.stderr.write("gone early")']);
+  const acp = new AcpClient(child);
+  await once(child, 'close');
+  await assert.rejects(acp.call('initialize', {}), /gone early/);
 });
 
 test('hermesUsage reads ACP usage and treats missing or invalid counts as zero', () => {
