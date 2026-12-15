@@ -3,6 +3,13 @@
 All notable changes to foreman-agents. Entries before 0.2.0 are dated and come from foreman-vision, the project it is based on.
 The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
+## Unreleased
+
+### Documentation
+
+- A shorter README: try it, install, run a team and fix common problems. The details moved to `docs/features.md`, `docs/team-mode.md` and `docs/reference.md`.
+- `web/dist/THIRD-PARTY-LICENSES.md` carries the license notices of the packages bundled in the UI (React, React DOM, scheduler, lottie-web). The build writes it.
+
 ## 0.3.0 - 2026-12-14
 
 ### Added
