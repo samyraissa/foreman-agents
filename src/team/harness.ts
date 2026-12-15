@@ -37,7 +37,7 @@ export function claudeArgs(turn: TeamTurn, model: string[]) {
   const remote = { type: 'http', url: turn.url, headers: { Authorization: 'Bearer ${FOREMAN_TEAM_TOKEN}' } };
   const config = JSON.stringify({ mcpServers: { [MCP]: remote } });
   return [
-    '--print', '--output-format', 'stream-json', '--verbose', '--permission-mode', 'default', ...model,
+    '--print', '--output-format', 'stream-json', '--verbose', '--permission-mode', 'acceptEdits', ...model,
     '--mcp-config', config, '--allowedTools', `mcp__${MCP}__*`,
     ...(turn.session ? ['--resume', turn.session] : []),
   ];

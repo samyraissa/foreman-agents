@@ -90,7 +90,7 @@ test('each harness gets the routed model arguments, its MCP connection and its r
   assert.deepEqual(codex.slice(-2), ['th-1', '-']);
   assert.equal(codexArgs({ ...base, member: 'codex' }, []).includes('resume'), false);
   const claude = claudeArgs({ ...base, member: 'claude', session: 's-1' }, ['--model', 'opus']);
-  assert.deepEqual(claude.slice(0, 9), ['--print', '--output-format', 'stream-json', '--verbose', '--permission-mode', 'default', '--model', 'opus', '--mcp-config']);
+  assert.deepEqual(claude.slice(0, 9), ['--print', '--output-format', 'stream-json', '--verbose', '--permission-mode', 'acceptEdits', '--model', 'opus', '--mcp-config']);
   assert.deepEqual(claude.slice(-4), ['--allowedTools', 'mcp__foreman_team__*', '--resume', 's-1']);
   assert.doesNotMatch(claude.join(' '), /secret-token/);
 });
