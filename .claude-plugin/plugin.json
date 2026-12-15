@@ -1,6 +1,6 @@
 {
   "name": "foreman-agents",
-  "version": "0.3.0",
+  "version": "0.3.1",
   "description": "Live browser office for coding agents: Claude Code sessions and sub-agents as pixel-art floors, plus team mode for Codex, OpenCode, Claude Code and Antigravity.",
   "author": { "name": "Samyr" },
   "license": "MIT",

@@ -7,6 +7,8 @@
 ![Node](https://img.shields.io/badge/node-%E2%89%A5%2022.18-339933?logo=node.js&logoColor=white&style=flat)
 ![Platforms](https://img.shields.io/badge/platform-macOS%20%7C%20Windows%20(Git%20Bash)-555?style=flat)
 ![Local only](https://img.shields.io/badge/runs-127.0.0.1%20only-0183ff?style=flat)
+[![CI](https://github.com/samyraissa/foreman-agents/actions/workflows/ci.yml/badge.svg?branch=develop)](https://github.com/samyraissa/foreman-agents/actions/workflows/ci.yml)
+[![Release](https://img.shields.io/github/v/release/samyraissa/foreman-agents?style=flat)](https://github.com/samyraissa/foreman-agents/releases)
 [![License: MIT](https://img.shields.io/badge/license-MIT-blue?style=flat)](LICENSE)
 
 <a href="#try-it-in-one-minute">Try it</a> • <a href="#install">Install</a> • <a href="#run-a-team">Run a team</a> • <a href="#something-not-working">Help</a> • <a href="#documentation">Docs</a> • <a href="#credits-and-licenses">Credits</a>

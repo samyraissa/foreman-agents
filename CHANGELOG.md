@@ -3,7 +3,15 @@
 All notable changes to foreman-agents. Entries before 0.2.0 are dated and come from foreman-vision, the project it is based on.
 The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
-## Unreleased
+## 0.3.1 - 2026-12-15
+
+### Security
+
+- cross-spawn 7.1.2, which team mode installs through the MCP SDK, fixes command and argument injection on Windows (GHSA-ghv9-86vm-4v8m, GHSA-m6qr-m48x-3xhh, GHSA-w3gc-668g-rf8f). In a clone, run `npm ci --omit=dev` again after updating.
+
+### Added
+
+- Releases: each new version is published on the GitHub Releases page with its notes, after the tests pass on Windows, macOS and Linux.
 
 ### Documentation
 
