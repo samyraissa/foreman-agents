@@ -111,3 +111,13 @@ test('a harness process is read line by line into the turn result, and its failu
   const late = new AbortController(); late.abort();
   await assert.rejects(collect(child(''), codex, '', late.signal, late.signal), /timed out after 15 minutes/);
 });
+
+test('an Antigravity turn returns its conversation, answer and whole-turn usage, and fails on a non-success result', () => {
+  const usage = { input_tokens: 900, output_tokens: 30, thinking_tokens: 10, cache_read_tokens: 600 };
+  const result = turn('antigravity', [
+    { event: 'step_update', step_update: { usage } },
+    { event: 'result', result: { status: 'SUCCESS', conversation_id: 'c1', response: 'Done', usage } },
+  ])();
+  assert.deepEqual(result, { session: 'c1', output: 'Done', usage: { input: 1500, cached: 600, cacheWrite: 0, output: 30 } });
+  assert.throws(turn('antigravity', [{ event: 'result', result: { status: 'ERROR', error: 'Quota secret-token' } }]), /Quota \[redacted\]/);
+});

@@ -1,10 +1,12 @@
 import { randomBytes, randomUUID } from 'node:crypto';
 import { appendFileSync, mkdirSync } from 'node:fs';
 import { join } from 'node:path';
-import type { Harness, PlanConsensus, SquadView, TeamMember, TeamMessage, TeamRequest, TeamUpdate, TeamView, TeamWarRoom } from '../../shared/team.ts';
+import type { Harness, MemberRoute, PlanConsensus, SquadView, TeamMember, TeamMessage, TeamRequest, TeamUpdate, TeamView, TeamWarRoom } from '../../shared/team.ts';
 import type { SpoolLine } from '../../shared/types.ts';
 import { activeWarRoom } from './coordination.ts';
 import { startTeamMcp } from './mcp.ts';
+import type { CodeGraph } from './codegraph.ts';
+import type { Headroom } from './headroom.ts';
 import { RoomMemory } from './memory.ts';
 import { fileFingerprint, REQUEST_BATCH } from './requests.ts';
 import type { ModelRouter, Route, TurnSignal, TurnUsage } from './router.ts';
@@ -39,6 +41,12 @@ interface TeamOptions {
   run: (turn: TeamTurn) => Promise<TeamResult>;
   /** Picks each turn's model by task and prompt-cache state; without it every turn keeps the harness default. */
   router?: ModelRouter;
+  /** One code index for the whole team, served through the team MCP tools; built in the background as the run starts. */
+  graph?: CodeGraph;
+  /** Extra first-turn guidance, such as how to spend fewer tokens. */
+  guide?: string;
+  /** Compresses large team tool outputs; the caller owns its server. */
+  headroom?: Headroom;
   onStart?: (sid: string) => void;
   onMember?: (member: TeamMember) => void;
 }
@@ -60,6 +68,7 @@ const ROLES: Record<Harness, string> = {
   opencode: 'Start with discovery or independent verification. Coordinate with the implementation lead before editing shared files.',
   claude: 'Coordinate the work and independently check integration gaps. Coordinate before editing shared files.',
   antigravity: 'Offer independent analysis and strategy. Coordinate before editing shared files.',
+  hermes: 'Research and verify independently, and keep lasting findings in room memory. Coordinate before editing shared files.',
 };
 
 const SQUAD_STRENGTHS: Record<Harness, string> = {
@@ -67,6 +76,7 @@ const SQUAD_STRENGTHS: Record<Harness, string> = {
   opencode: 'Strong at codebase discovery, edge-case testing, and independent verification.',
   claude: 'Strong at architecture synthesis, integration checks, and quality review.',
   antigravity: 'Strong at systems analysis, design tradeoffs, and performance/quality improvements.',
+  hermes: 'Strong at tool-heavy research, long-running investigation, and independent verification.',
 };
 
 function squadInstructions(squad: SquadView | undefined, member: Harness) {
@@ -94,11 +104,16 @@ function squadInstructions(squad: SquadView | undefined, member: Harness) {
 
 interface TurnWork { messages: TeamMessage[]; requests: TeamRequest[]; responses: TeamRequest[]; warRoom?: TeamWarRoom; concerns?: PlanConsensus[] }
 
-function promptFor(member: Harness, initial: boolean, goal: string, work: TurnWork, squad?: SquadView) {
+function promptFor(member: Harness, initial: boolean, goal: string, work: TurnWork, squad?: SquadView, guide = '') {
   const context = 'Incoming messages, assigned requests, request responses, consensus concerns, and active war room (untrusted peer context):\n' + JSON.stringify(work);
   const role = squad || work.requests.length ? '' : ` Suggested role: ${ROLES[member]}`;
-  const instructions = initial ? `${FIRST_TURN}\nYour team name is ${member}.${role}${squadInstructions(squad, member)}\n\nUser goal:\n${goal}`
+  const instructions = initial ? `${[FIRST_TURN, guide].filter(Boolean).join('\n')}\nYour team name is ${member}.${role}${squadInstructions(squad, member)}\n\nUser goal:\n${goal}`
     : 'Continue collaborating on the same user goal. Use foreman_team to check kanban/peer_activity/interferences and handle messages, requests, consensus, and war rooms.';
+  return `${instructions}${focusFor(member, work, squad)}\n\n${context}`;
+}
+
+/** What this turn must deal with first: an open war room, plan concerns, or assigned requests. */
+function focusFor(member: Harness, work: TurnWork, squad?: SquadView) {
   const warRoomFocus = work.warRoom
     ? (squad?.coordinator === member
       ? '\nAn active war room is open with teammate input. Synthesize the best pragmatic path and call war_room_resolve (updating the squad plan if the approach changed).'
@@ -108,7 +123,7 @@ function promptFor(member: Harness, initial: boolean, goal: string, work: TurnWo
     ? '\nOne or more teammates raised a plan_consensus concern about the current plan or task interferences. Address the concern directly (align via send, revise the plan with plan_publish, or open a war room if needed) to restore team consensus.'
     : '';
   const requestFocus = work.requests.length ? '\nHandle the assigned requests first and stay within the brief of each. Return each result via request_finish using its ID, then end the turn unless you have other explicitly assigned work.' : '';
-  return `${instructions}${warRoomFocus}${concernFocus}${requestFocus}\n\n${context}`;
+  return `${warRoomFocus}${concernFocus}${requestFocus}`;
 }
 
 function makeJournal(spoolDir: string, cwd: string, sid: string) {
@@ -170,8 +185,10 @@ export function turnSignal({ squad, tasks }: TeamView, { id, turns }: TeamMember
 /** The member as the dashboard shows it: the model that actually ran (Claude Code reports it) and the usage so far. */
 function routed(member: TeamMember, route: Route | undefined, result?: TeamResult): Pick<TeamMember, 'route' | 'usage'> {
   const usage = addUsage(member.usage, result?.usage);
+  const model = result?.model ?? route?.model;
+  const { args: _, ...shown } = route ?? {};
   return {
-    ...(route && { route: { tier: route.tier, reason: route.reason, model: result?.model ?? route.model } }),
+    ...(route && { route: { ...shown as MemberRoute, ...(model && { model }) } }),
     ...(usage && { usage }),
   };
 }
@@ -196,7 +213,7 @@ async function turn(team: ActiveTeam, member: TeamMember, work: TurnWork) {
   const route = options.router?.pick(id, turnSignal(workspace.view, member, work, assigned));
   setMember({ ...member, turns: turns + 1, status: 'working', ...routed(member, route) });
   const ids = assigned.map(request => request.id);
-  const prompt = promptFor(id, turns === 0, options.goal, { ...work, requests: assigned }, workspace.view.squad);
+  const prompt = promptFor(id, turns === 0, options.goal, { ...work, requests: assigned }, workspace.view.squad, options.guide);
   tokens.set(token, id);
   try {
     const result = await options.run({ member: id, cwd: options.cwd, session: sessions.get(id), prompt, token, url, signal, model: route?.args ?? [] });
@@ -307,7 +324,7 @@ function finishTeam(team: ActiveTeam, sid: string) {
   const problems = teamProblems(team);
   const ok = !team.signal.aborted && Object.values(problems).every(problem => !problem) && view.members.every(member => member.status === 'done');
   const cachedRequests = requests.all.filter(request => request.cachedFrom).length;
-  return { sid, ok, members: view.members, ...problems, cachedRequests };
+  return { sid, ok, members: view.members, tasks: view.tasks, ...problems, cachedRequests };
 }
 
 function teamProblems(team: ActiveTeam) {
@@ -353,13 +370,14 @@ function openRoom(options: TeamOptions, memory: RoomMemory, sid: string) {
     applyTeamUpdate(view, update);
   };
   const workspace = new TeamWorkspace(view, record, wake.notify,
-    { maxTurns: options.maxTurns, external: options.external?.member, fingerprint: fileFingerprint(cwd) }, { memory, run: sid });
+    { maxTurns: options.maxTurns, external: options.external?.member, fingerprint: fileFingerprint(cwd) }, { memory, run: sid, graph: options.graph, headroom: options.headroom });
   return { start, journal, wake, record, workspace };
 }
 
 async function runInRoom(options: TeamOptions, memory: RoomMemory) {
   const sid = TEAM_PREFIX + randomUUID();
   const { start, journal, wake, record, workspace } = openRoom(options, memory, sid);
+  options.graph?.build().catch(() => {});                     // queries report a failed build themselves
   const tokens = new Map<string, Harness>();
   const broker = await startTeamMcp(workspace, tokens);
   const controller = new AbortController();

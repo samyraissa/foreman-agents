@@ -5,8 +5,9 @@ import { createInterface } from 'node:readline';
 import type { Harness } from '../../shared/team.ts';
 import type { TeamResult, TeamTurn } from './run.ts';
 import { antigravityResult, prepareAntigravity } from './antigravity.ts';
+import { hermesTurn } from './hermes.ts';
 import type { TurnUsage } from './router.ts';
-import { addUsage, claudeUsage, codexUsage, openCodeUsage } from './usage.ts';
+import { addUsage, antigravityUsage, claudeUsage, codexUsage, openCodeUsage } from './usage.ts';
 
 const TOKEN = 'FOREMAN_TEAM_TOKEN';
 const MCP = 'foreman_team';
@@ -20,7 +21,7 @@ function available(path: string) {
 function windowsCandidates(dir: string, member: Harness) {
   if (member === 'antigravity') return [join(dir, 'agy.exe')];
   const direct = join(dir, member + '.exe');
-  if (member === 'claude') return [direct];
+  if (member === 'claude' || member === 'hermes') return [direct];
   const modules = join(dir, 'node_modules');
   if (member === 'opencode') return [direct, join(modules, 'opencode-ai', 'bin', 'opencode.exe')];
   const arch = process.arch === 'arm64' ? 'arm64' : 'x64';
@@ -130,13 +131,15 @@ function noteClaude(out: Output, event: Record<string, unknown>) {
 }
 
 function noteAntigravity(out: Output, event: Record<string, unknown>) {
+  addTurnUsage(out, antigravityUsage(event));
   const result = antigravityResult(event);
   if (!result) return;
   if ('error' in result) { out.error = result.error; out.failed = true; }
   else { out.session = result.session; out.text = result.text; }
 }
 
-const readEvent = { codex: noteCodex, opencode: noteOpenCode, claude: noteClaude, antigravity: noteAntigravity };
+// Hermes speaks ACP (hermes.ts), not line events.
+const readEvent = { codex: noteCodex, opencode: noteOpenCode, claude: noteClaude, antigravity: noteAntigravity, hermes: () => {} };
 
 /** Folds one stdout line of a harness into its turn output; lines that are not JSON events are ignored. */
 export function noteLine(member: Harness, output: Output, line: string) {
@@ -166,10 +169,12 @@ export async function collect(child: ChildProcessWithoutNullStreams, turn: TeamT
   lines.on('line', line => noteLine(turn.member, output, line));
   const exit = await new Promise<number | null>(resolve => child.once('close', resolve));
   const clean = (text: string) => text.replaceAll(turn.token, '[redacted]').trim();
-  if (signal.aborted) throw new Error(deadline.aborted ? 'Turn timed out after 15 minutes' : 'Team run cancelled');
+  if (signal.aborted) throw stopped(deadline);
   if (spawnError) throw spawnError;
   return settleTurn(output, exit, stderr, clean);
 }
+
+const stopped = (deadline: AbortSignal) => new Error(deadline.aborted ? 'Turn timed out after 15 minutes' : 'Team run cancelled');
 
 /** The turn's result once the harness exits, or an Error carrying the harness's own failure text. */
 export function settleTurn(output: Output, exit: number | null, stderr: string, clean: (text: string) => string): TeamResult {
@@ -190,9 +195,21 @@ function turnResult(output: Output, clean: (text: string) => string): TeamResult
   };
 }
 
+/** A Hermes turn over ACP, settled like every other turn: its failure text redacted, a stop reported as such. */
+export async function executeHermes(command: string[], turn: TeamTurn, model: string[], deadline: AbortSignal): Promise<TeamResult> {
+  const clean = (text: string) => text.replaceAll(turn.token, '[redacted]').trim();
+  try {
+    return settleTurn(await hermesTurn(command, turn, model), 0, '', clean);
+  } catch (error) {
+    if (turn.signal.aborted) throw stopped(deadline);
+    throw new Error(clean(error instanceof Error ? error.message : String(error)), { cause: error });
+  }
+}
+
 async function execute(binary: string, turn: TeamTurn, model: string[], openCodeV2: boolean): Promise<TeamResult> {
   const deadline = AbortSignal.timeout(TIMEOUT_MS);
   const signal = AbortSignal.any([turn.signal, deadline]);
+  if (turn.member === 'hermes') return executeHermes([binary, 'acp'], { ...turn, signal }, model, deadline);
   if (turn.member !== 'antigravity') {
     return collect(startLegacy(binary, turn, model, openCodeV2, signal), turn, turn.prompt, signal, deadline);
   }

@@ -1,0 +1,73 @@
+name: Release
+
+# A push to main publishes the version in package.json, unless that release already exists.
+on:
+  push:
+    branches: [main]
+
+permissions:
+  contents: read
+
+concurrency: release
+
+jobs:
+  ci:
+    uses: ./.github/workflows/ci.yml
+
+  release:
+    needs: ci
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: write # creates the tag and the release
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 24
+      - run: npm ci
+      - run: npm run pack:npm
+      - name: Publish the release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          version=$(jq -r .version package.json)
+          if gh release view "v$version" >/dev/null 2>&1; then
+            echo "v$version is already released: nothing to do" >> "$GITHUB_STEP_SUMMARY"
+            exit 0
+          fi
+          awk -v h="## $version " 'index($0, h) == 1 { on = 1; next } /^## / { on = 0 } on' CHANGELOG.md > "$RUNNER_TEMP/notes.md"
+          # the same file name in every release, so releases/latest/download/foreman-agents.tgz always works
+          mv "target/foreman-agents-$version.tgz" target/foreman-agents.tgz
+          gh release create "v$version" target/foreman-agents.tgz --target "$GITHUB_SHA" --title "v$version" --notes-file "$RUNNER_TEMP/notes.md"
+
+  # Off until the repository variable NPM_PUBLISH is "true": see "Releasing" in docs/reference.md.
+  npm:
+    needs: release
+    if: vars.NPM_PUBLISH == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: read
+      id-token: write # npm trusted publishing, so there is no npm token to store
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 24
+          registry-url: https://registry.npmjs.org
+      - name: Publish the release's package to npm
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          version=$(jq -r .version package.json)
+          if [ -n "$(npm view "foreman-agents@$version" version 2>/dev/null)" ]; then
+            echo "foreman-agents@$version is already on npm: nothing to do" >> "$GITHUB_STEP_SUMMARY"
+            exit 0
+          fi
+          gh release download "v$version" --pattern foreman-agents.tgz --dir "$RUNNER_TEMP"
+          npm publish "$RUNNER_TEMP/foreman-agents.tgz" --access public

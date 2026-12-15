@@ -190,7 +190,7 @@ Tell the user:
 - Plugin: `/foreman-agents start`, `stop`, `status` or `url` runs the server. If another skill named `foreman-agents` takes `/foreman-agents`, the plugin answers to `/foreman-agents:foreman-agents`. Repo clone: `bash bin/fa-server.sh start|stop|status|url` from the clone, or `node src/cli.ts serve` in a terminal.
 - Open the URL and start (or restart) a Claude Code session; its floor appears with the first hook event.
 - Update later. Plugin: `claude plugin update foreman-agents@foreman-agents`, then `/reload-plugins` or a restart. Third-party marketplaces do not update on their own by default; the user can turn that on under `/plugin` > Marketplaces. Repo clone: `git -C <clone> pull --ff-only`. A running server keeps the old code until it is stopped and started again.
-- Server settings (port, spool folder, abandon time) go in `~/.claude/foreman-agents.conf`; the README lists them.
+- Server settings (port, spool folder, abandon time) go in `~/.claude/foreman-agents.conf`; [docs/reference.md](docs/reference.md#usage) lists them.
 
 ## Uninstall
 

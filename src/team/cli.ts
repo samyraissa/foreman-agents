@@ -5,11 +5,14 @@ import { flag, num, type Config } from '../config.ts';
 import { createHarnessRunner } from './harness.ts';
 import { memberServer, memorySearchInput } from './mcp.ts';
 import { RoomMemory } from './memory.ts';
-import { ModelRouter, parseTierModels } from './router.ts';
+import { CodeGraph, graftCommand } from './codegraph.ts';
+import { efficiencyGuide, rtkInstalled } from './efficiency.ts';
+import { Headroom, headroomCommand } from './headroom.ts';
+import { ModelRouter, parseTierModels, routeReason } from './router.ts';
 import { runTeam } from './run.ts';
 import { addUsage, usageText } from './usage.ts';
 import type { TeamWorkspace } from './workspace.ts';
-import type { TeamMember, TokenUsage } from '../../shared/team.ts';
+import type { MemberRoute, TeamMember, TeamTask, TokenUsage } from '../../shared/team.ts';
 
 const USAGE = 'usage: node src/cli.ts team run --goal "…" [--lead HARNESS] [--agents LIST] [--route on|off] [--HARNESS-model MODEL] [--HARNESS-models light=…,standard=…,deep=…] | team mcp --lead HARNESS [--agents LIST] | team history [--project PATH] [--kind KIND] [--query TEXT] [--file PATH] [--id ID]';
 const DEFAULT_WORKERS = ['codex', 'opencode'] as const;
@@ -48,10 +51,20 @@ export function routerFrom(argv: string[], members: Harness[]) {
   });
 }
 
-export function memberLine(member: TeamMember) {
-  const route = member.route ? ` · ${member.route.tier}${member.route.model ? ' ' + member.route.model : ''}` : '';
-  return `${member.id} · ${member.status} · ${member.turns} turn(s)${route}${member.usage ? ' · ' + usageText(member.usage) : ''}`;
+/** "deep default model, high effort (plan the squad)" */
+export function routeLine(route: MemberRoute) {
+  const effort = route.effort ? `, ${route.effort} effort` : '';
+  return `${route.tier} ${route.model ?? 'default model'}${effort} (${routeReason(route)})`;
 }
+
+/** Titles and model names come from the agents: without control characters they can neither drive the terminal nor fake a line. */
+const oneLine = (parts: unknown[], separator: string) => parts.filter(Boolean).join(separator).replace(/[\u0000-\u001f\u007f-\u009f]+/g, ' ');
+
+export function memberLine(member: TeamMember) {
+  return oneLine([member.id, member.status, `${member.turns} turn(s)`, member.route && routeLine(member.route), member.usage && usageText(member.usage)], ' · ');
+}
+
+const taskLine = (task: TeamTask) => '- ' + oneLine([task.status, task.title, task.owner, task.route && routeLine(task.route)], ' · ');
 
 type TeamOutcome = Awaited<ReturnType<typeof runTeam>>;
 
@@ -72,6 +85,8 @@ export function printResult(result: TeamOutcome) {
   const total = result.members.reduce<TokenUsage | undefined>((sum, member) => addUsage(sum, member.usage), undefined);
   if (total) console.log(`\nTeam usage: ${usageText(total)}`);
   if (result.cachedRequests) console.log(`Request results reused from cache: ${result.cachedRequests}`);
+  if (result.tasks.length) console.log('\nTasks:');
+  for (const task of result.tasks) console.log(taskLine(task));
   for (const [key, text] of WARNINGS) if (result[key]) console.error(text(result[key]));
 }
 
@@ -146,6 +161,14 @@ export function reportRun(result: TeamOutcome, interactive: boolean, aborted: bo
   if (!result.ok) process.exitCode = aborted ? 130 : 1;
 }
 
+/** What every teammate shares to spend fewer tokens: the code graph, Headroom and the efficiency guide, closed together. */
+export async function teamHelpers(spoolDir: string, cwd: string, commands = { graft: graftCommand(), headroom: headroomCommand(), rtk: rtkInstalled() }) {
+  const graph = CodeGraph.open(spoolDir, cwd, commands.graft);
+  const headroom = await Headroom.start(commands.headroom);
+  const close = async () => { await graph?.close(); await headroom?.close(); };
+  return { graph, headroom, guide: efficiencyGuide(commands.rtk), close };
+}
+
 /** Runs the team; harnesses start through runners, which tests replace with fakes. */
 export async function runCommand(config: Config, cwd: string, interactive: boolean, { lead, goal, members, maxTurns, router }: ReturnType<typeof teamOptions>,
   runners: (members: Harness[]) => Parameters<typeof runTeam>[0]['run'] = createHarnessRunner) {
@@ -153,14 +176,17 @@ export async function runCommand(config: Config, cwd: string, interactive: boole
   const controller = new AbortController();
   const cancel = () => controller.abort();
   process.on('SIGINT', cancel).on('SIGTERM', cancel);
+  const { graph, headroom, guide, close } = await teamHelpers(config.spoolDir, cwd);
   try {
     const result = await runTeam({
       cwd, goal, members, lead, squad: true, maxTurns, spoolDir: config.spoolDir, signal: controller.signal, run, router,
+      graph, headroom, guide,
       external: interactive ? stdioLead(lead!, cancel) : undefined,
       onStart: sid => (interactive ? console.error : console.log)(`Team ${sid}\nDashboard: http://127.0.0.1:${config.port}/?session=${sid}`),
     });
     reportRun(result, interactive, controller.signal.aborted);
   } finally {
     process.removeListener('SIGINT', cancel).removeListener('SIGTERM', cancel);
+    await close();
   }
 }

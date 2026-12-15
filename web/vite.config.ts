@@ -16,7 +16,8 @@ export default defineConfig({
       this.emitFile({ type: 'asset', fileName: 'sources.sha256', source: webSourcesHash(fileURLToPath(new URL('..', import.meta.url))) + '\n' });
     } },
   ],
-  build: { outDir: 'dist', emptyOutDir: true },
+  // license: the bundled packages are MIT, which requires shipping their notices with web/dist
+  build: { outDir: 'dist', emptyOutDir: true, license: { fileName: 'THIRD-PARTY-LICENSES.md' } },
   // changeOrigin: the server's Host check lets only 127.0.0.1:<port> / localhost:<port> in
   server: { proxy: Object.fromEntries(['/events', '/api'].map(p => [p, { target: `http://127.0.0.1:${port}`, changeOrigin: true }])) },
 });

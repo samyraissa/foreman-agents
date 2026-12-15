@@ -1,6 +1,6 @@
-import { detectInterferences, type RequestStatus, type TeamMember, type TeamRequest, type TeamView, type TeamWarRoom } from '../../../shared/team.ts';
+import { detectInterferences, type MemberRoute, type RequestStatus, type TeamMember, type TeamRequest, type TeamView, type TeamWarRoom } from '../../../shared/team.ts';
 import { HARNESS_NAMES as names } from '../logic/dialogue.ts';
-import { memberRouteText, requestStateText, t, teamMemberOutput, type Key } from '../logic/i18n.ts';
+import { requestStateText, routeText, t, teamMemberOutput, usageLine, type Key } from '../logic/i18n.ts';
 
 const requestStates: Record<RequestStatus, [Key, string]> = {
   queued: ['team.state.queued', 'queued'],
@@ -9,10 +9,17 @@ const requestStates: Record<RequestStatus, [Key, string]> = {
   failed: ['team.state.failed', 'failed'],
 };
 
-/** The model tier a member ran on, why, and what its turns cost. */
+/** The tier and model the router chose for a turn, and why. */
+function RouteTag({ route }: { route?: MemberRoute }) {
+  return route ? <p className="team-route">{routeText(route)}</p> : null;
+}
+
+/** A member's latest route and what its turns cost so far. */
 function MemberRoute({ member }: { member: TeamMember }) {
-  // An empty line (no routed or measured turn yet) is hidden by .team-route:empty.
-  return <p className="team-route" title={member.route?.reason}>{memberRouteText(member)}</p>;
+  return <>
+    <RouteTag route={member.route} />
+    {member.usage && <p className="team-usage">{usageLine(member.usage)}</p>}
+  </>;
 }
 
 function RequestList({ requests }: { requests: TeamRequest[] }) {
@@ -25,6 +32,7 @@ function RequestList({ requests }: { requests: TeamRequest[] }) {
         return <li key={request.id} title={request.id}>
           <strong>{t(`team.request.${request.kind}`)}</strong> · {names[request.from]} → {names[request.to]}
           <p className={`team-state ${style}`}>{requestStateText(label, request)}</p>
+          <RouteTag route={request.route} />
           <p>{request.brief}</p>
           {request.files.length > 0 && <p><code>{request.files.join(', ')}</code></p>}
           {request.result && <p>{request.result}</p>}
@@ -107,6 +115,7 @@ export function TeamPanel({ team }: { team: TeamView }) {
                 <li key={task.id}>
                   <strong>{task.title}</strong>
                   <p className={`team-state ${task.status}`}>{t(`team.state.${task.status}`)}{task.owner && ` · ${names[task.owner]}`}</p>
+                  <RouteTag route={task.route} />
                   {task.files.length > 0 && <p><code>{task.files.join(', ')}</code></p>}
                   {task.progress && task.status !== 'done' && <p>{t('team.progress')} · {task.progress}</p>}
                   {task.acceptance && <p>{t('team.acceptance')} · {task.acceptance}</p>}

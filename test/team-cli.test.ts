@@ -51,19 +51,27 @@ test('the run summary shows each member route and usage, the team total and cach
   t.mock.method(console, 'log', (text: string) => logs.push(text));
   t.mock.method(console, 'error', (text: string) => errors.push(text));
   const usage = { input: 1000, cached: 750, cacheWrite: 0, output: 10, costUsd: 0.5 };
-  const claude = { id: 'claude' as const, status: 'done' as const, output: 'Done\u0007', turns: 2, usage, route: { tier: 'deep' as const, reason: 'plan', model: 'claude-opus-x' } };
+  const claude = { id: 'claude' as const, status: 'done' as const, output: 'Done\u0007', turns: 2, usage, route: { tier: 'deep' as const, reason: 'plan' as const, model: 'claude-opus-x' } };
   const codex = { id: 'codex' as const, status: 'failed' as const, output: 'Crashed', turns: 1 };
-  assert.equal(memberLine(claude), 'claude · done · 2 turn(s) · deep claude-opus-x · 1.0k in (75% cached) · 10 out · $0.5000');
-  assert.equal(memberLine({ ...codex, route: { tier: 'light', reason: 'reply' } }), 'codex · failed · 1 turn(s) · light');
+  assert.equal(memberLine(claude), 'claude · done · 2 turn(s) · deep claude-opus-x (plan the squad) · 1.0k in (75% cached) · 10 out · $0.5000');
+  assert.equal(memberLine({ ...codex, route: { tier: 'light', reason: 'inbox', effort: 'low' } }),
+    'codex · failed · 1 turn(s) · light default model, low effort (inbox follow-up)');
   printResult({
     sid: 's', ok: false, members: [claude, codex], cachedRequests: 2,
+    tasks: [
+      { id: 't1', title: 'Fix\u001b[2J\nslugify', files: [], owner: 'codex', status: 'done', result: 'ok', route: { tier: 'deep', reason: 'plan', model: 'm\u009b1' } },
+      { id: 't2', title: 'Unclaimed', files: [], owner: null, status: 'open', result: '' },
+    ],
     undelivered: 0, unfinished: 1, failedRequests: 0, unobserved: 0, needsPlan: true, openWarRoom: false,
   });
   assert.deepEqual(logs, [
-    '\nclaude · done · 2 turn(s) · deep claude-opus-x · 1.0k in (75% cached) · 10 out · $0.5000\nDone',
+    '\nclaude · done · 2 turn(s) · deep claude-opus-x (plan the squad) · 1.0k in (75% cached) · 10 out · $0.5000\nDone',
     '\ncodex · failed · 1 turn(s)\nCrashed',
     '\nTeam usage: 1.0k in (75% cached) · 10 out · $0.5000',
     'Request results reused from cache: 2',
+    '\nTasks:',
+    '- done · Fix [2J slugify · codex · deep m 1 (plan the squad)',
+    '- open · Unclaimed',
   ]);
   assert.deepEqual(errors, ['The coordinator did not publish a squad plan.', 'Unfinished tasks: 1']);
 });
@@ -111,7 +119,7 @@ test('the run report stays quiet for an interactive lead and sets the exit code 
   t.after(() => { process.exitCode = undefined; });
   const logs: string[] = [];
   t.mock.method(console, 'log', (text: string) => logs.push(text));
-  const outcome = { sid: 's', ok: false, members: [], cachedRequests: 0, undelivered: 0, unfinished: 0, failedRequests: 0, unobserved: 0, needsPlan: false, openWarRoom: false };
+  const outcome = { sid: 's', ok: false, members: [], tasks: [], cachedRequests: 0, undelivered: 0, unfinished: 0, failedRequests: 0, unobserved: 0, needsPlan: false, openWarRoom: false };
   reportRun(outcome, true, false);
   assert.deepEqual([logs, process.exitCode], [[], undefined]);
   reportRun(outcome, false, true);

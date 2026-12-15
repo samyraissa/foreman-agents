@@ -1,7 +1,7 @@
 import type { Harness, TeamView } from '../../../shared/team.ts';
 import { speechPreview } from './speech-preview.ts';
 
-export const HARNESS_NAMES: Record<Harness, string> = { codex: 'Codex', opencode: 'OpenCode', claude: 'Claude Code', antigravity: 'Google Antigravity' };
+export const HARNESS_NAMES: Record<Harness, string> = { codex: 'Codex', opencode: 'OpenCode', claude: 'Claude Code', antigravity: 'Google Antigravity', hermes: 'Hermes Agent' };
 
 export interface DialogueLine { key: string; from: Harness; to: Harness | 'all'; text: string }
 

@@ -3,6 +3,28 @@
 All notable changes to foreman-agents. Entries before 0.2.0 are dated and come from foreman-vision, the project it is based on.
 The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
+## 0.4.0 - 2026-12-15
+
+### Security
+
+- cross-spawn 7.1.2, which team mode installs through the MCP SDK, fixes command and argument injection on Windows (GHSA-ghv9-86vm-4v8m, GHSA-m6qr-m48x-3xhh, GHSA-w3gc-668g-rf8f). In a clone, run `npm ci --omit=dev` again after updating.
+
+### Added
+
+- npm package, attached to each release: `npm install -g https://github.com/samyraissa/foreman-agents/releases/latest/download/foreman-agents.tgz` gives a `foreman-agents` command for the dashboard, team mode and the `foreman_team` MCP server, without a clone.
+- Releases: each new version is published on the GitHub Releases page with its notes, after the tests pass on Windows, macOS and Linux.
+- Hermes Agent as a team member (`--agents …,hermes`), run over the Agent Client Protocol with the Foreman MCP server attached per session, resuming its session each turn and reporting its model and token usage.
+- Route tags: Team activity shows, on each member, task and request, the tier, the model (or the default model and its reasoning effort) and why the router chose it, in the dashboard's language. The CLI summary prints the same for members and lists every task with its route.
+- Antigravity follows the tiers with `--effort low|medium|high`, and its token usage is read from its result event.
+- A shared code graph: with graft installed, Foreman indexes the project once per run, outside the project, and offers `code_find`, `code_callers` and `code_skeleton` to every teammate.
+- Headroom compression of large team tool outputs (12,000 characters or more, at least 10% smaller) with `headroom_retrieve` for the originals, from `headroom mcp serve` or `FOREMAN_HEADROOM`.
+- A lean first-turn guide for every teammate, and the rtk commands to use when rtk is installed.
+
+### Documentation
+
+- A shorter README: try it, install, run a team and fix common problems. The details moved to `docs/features.md`, `docs/team-mode.md` and `docs/reference.md`.
+- `web/dist/THIRD-PARTY-LICENSES.md` carries the license notices of the packages bundled in the UI (React, React DOM, scheduler, lottie-web). The build writes it.
+
 ## 0.3.0 - 2026-12-14
 
 ### Added

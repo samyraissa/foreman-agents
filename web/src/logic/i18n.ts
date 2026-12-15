@@ -1,5 +1,5 @@
 import type { AgentView, Reason } from '../../../shared/types.ts';
-import { usageFigures, type TeamMember, type TeamRequest } from '../../../shared/team.ts';
+import { ROUTE_REASONS, usageFigures, type MemberRoute, type TeamMember, type TeamRequest, type TokenUsage } from '../../../shared/team.ts';
 import { toolName } from './labels.ts';
 import { ptBR } from './pt-BR.ts';
 
@@ -92,6 +92,23 @@ const en = {
   'team.tier.deep': 'Deep',
   'team.usage': '{input} in ({cached}% cached) · {output} out',
   'team.cached': 'from cache',
+  'team.defaultModel': 'default model',
+  'team.effort.low': 'low effort',
+  'team.effort.medium': 'medium effort',
+  'team.effort.high': 'high effort',
+  'team.why': 'reason: {why}',
+  'team.why.warRoom': 'resolve the war room',
+  'team.why.concerns': 'reconcile plan concerns',
+  'team.why.plan': 'plan the squad',
+  'team.why.brainstorm': 'brainstorm request',
+  'team.why.request': '{requests} request',
+  'team.why.firstTurn': 'first turn: claim and build',
+  'team.why.warRoomNote': 'war room note',
+  'team.why.ownTask': 'continue its claimed task',
+  'team.why.integrate': 'integrate results',
+  'team.why.inbox': 'inbox follow-up',
+  'team.why.fixed': 'model fixed by flag',
+  'team.why.kept': 'kept {model} to reuse its warm prompt cache',
   'team.noResponse': 'No response yet',
   'team.interrupted': 'The team run ended before this member finished.',
   'team.state.queued': 'Queued',
@@ -305,6 +322,23 @@ const tr: Record<Key, string> = {
   'team.tier.deep': 'Derin',
   'team.usage': '{input} giriş (%{cached} önbellekten) · {output} çıkış',
   'team.cached': 'önbellekten',
+  'team.defaultModel': 'varsayılan model',
+  'team.effort.low': 'düşük efor',
+  'team.effort.medium': 'orta efor',
+  'team.effort.high': 'yüksek efor',
+  'team.why': 'neden: {why}',
+  'team.why.warRoom': "war room'u çözmek",
+  'team.why.concerns': 'plan itirazlarını uzlaştırmak',
+  'team.why.plan': 'ekibi planlamak',
+  'team.why.brainstorm': 'beyin fırtınası isteği',
+  'team.why.request': '{requests} isteği',
+  'team.why.firstTurn': 'ilk tur: görev al ve geliştir',
+  'team.why.warRoomNote': 'war room notu',
+  'team.why.ownTask': 'üstlendiği göreve devam',
+  'team.why.integrate': 'sonuçları birleştirmek',
+  'team.why.inbox': 'gelen kutusu takibi',
+  'team.why.fixed': 'model bayrakla sabitlendi',
+  'team.why.kept': 'sıcak istem önbelleği için {model} korundu',
   'team.noResponse': 'Henüz yanıt yok',
   'team.interrupted': 'Ekip çalışması bu üye bitirmeden sona erdi.',
   'team.state.queued': 'Sırada',
@@ -450,10 +484,26 @@ export function t(key: Key, params?: Record<string, string | number>): string {
   return TEXT[lang][key].replace(/\{(\w+)\}/g, (hole, name: string) => params && name in params ? String(params[name]) : hole);
 }
 
-/** "Standard · claude-sonnet-4-5 · 92.1k in (25% cached) · 4 out · $0.0141", or '' before a routed or measured turn. */
-export function memberRouteText({ route, usage }: TeamMember): string {
-  const figures = usage && usageFigures(usage);
-  return [route && t(`team.tier.${route.tier}`), route?.model, figures && t('team.usage', figures), figures?.cost].filter(Boolean).join(' · ');
+/** Why the router chose a route: its reason, then a fixed model or a model kept for its warm cache. */
+function routeWhy(route: MemberRoute): string {
+  const model = route.model ?? t('team.defaultModel');
+  const requests = (route.requests ?? []).map(kind => t(`team.request.${kind}`)).join(' + ');
+  // A journal written by 0.3.0 holds the reason as English text.
+  const reason = ROUTE_REASONS.includes(route.reason) ? t(`team.why.${route.reason}`, { requests }) : route.reason;
+  return [reason, route.fixed && t('team.why.fixed'), route.kept && t('team.why.kept', { model })]
+    .filter(Boolean).join('; ');
+}
+
+/** "Deep · default model, high effort · reason: plan the squad" */
+export function routeText(route: MemberRoute): string {
+  const model = [route.model ?? t('team.defaultModel'), route.effort && t(`team.effort.${route.effort}`)].filter(Boolean).join(', ');
+  return [t(`team.tier.${route.tier}`), model, t('team.why', { why: routeWhy(route) })].join(' · ');
+}
+
+/** "92.1k in (25% cached) · 4 out · $0.0141" */
+export function usageLine(usage: TokenUsage): string {
+  const figures = usageFigures(usage);
+  return [t('team.usage', figures), figures.cost].filter(Boolean).join(' · ');
 }
 
 /** A peer request's state, marked when its answer was reused from an earlier identical request. */
