@@ -1,0 +1,99 @@
+name: QA
+
+# The intensive checks, on everything that reaches staging. "QA passed" is what main requires.
+on:
+  push:
+    branches: [staging]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  ci:
+    uses: ./.github/workflows/ci.yml
+
+  repeat:
+    name: Tests 5 times (${{ matrix.os }}, Node ${{ matrix.node }})
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [windows-latest, macos-latest, ubuntu-latest]
+        node: [24, 26]
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: ${{ matrix.node }}
+      - run: npm ci
+      - name: Run the tests 5 times, to catch the ones that fail now and then
+        shell: bash
+        run: for i in 1 2 3 4 5; do echo "::group::run $i"; npm test; echo "::endgroup::"; done
+
+  browser:
+    name: Dashboard in Chrome
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 24
+      - name: Open every simulator scenario
+        run: |
+          for scenario in pixel hybrid done fire ask team; do
+            node src/cli.ts simulate --scenario "$scenario" --port 4791 &
+            server=$!
+            curl -s -o /dev/null --retry 20 --retry-delay 1 --retry-connrefused http://127.0.0.1:4791/
+            google-chrome --headless=new --disable-gpu --enable-logging=stderr --timeout=8000 --dump-dom http://127.0.0.1:4791/ > page.html 2> chrome.log
+            kill "$server"; wait "$server" || true
+            grep -q '<canvas class="office"' page.html || { echo "::error::$scenario: the office was not drawn"; exit 1; }
+            if grep CONSOLE chrome.log; then echo "::error::$scenario: the page wrote to the browser console"; exit 1; fi
+            echo "$scenario: ok"
+          done
+
+  plugin:
+    name: Plugin install and dependencies
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 24
+      - name: Install the plugin as the README says, from this commit
+        run: |
+          npm install -g @anthropic-ai/claude-code
+          claude plugin validate .
+          claude plugin marketplace add "$PWD"
+          claude plugin install foreman-agents@foreman-agents
+          folder=$(claude plugin list --json | jq -er '.[] | select(.id == "foreman-agents@foreman-agents" and .enabled) | .installPath')
+          node "$folder/src/cli.ts" doctor | tee doctor.txt
+          grep -q 'answer hook .*from the plugin' doctor.txt
+          bash "$folder/bin/fa-server.sh" start
+          curl -sf -o /dev/null http://127.0.0.1:4790/
+          bash "$folder/bin/fa-server.sh" stop
+      - name: Check every dependency, at any severity, and its registry signature
+        run: |
+          npm ci
+          npm audit
+          npm audit signatures
+
+  passed:
+    name: QA passed
+    if: always()
+    needs: [ci, repeat, browser, plugin]
+    runs-on: ubuntu-latest
+    timeout-minutes: 2
+    steps:
+      - run: test "$RESULTS" = "success success success success"
+        env:
+          RESULTS: ${{ join(needs.*.result, ' ') }}

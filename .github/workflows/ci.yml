@@ -63,3 +63,14 @@ jobs:
         run: |
           git add -A web/dist
           git diff --cached --stat --exit-code -- web/dist
+
+  passed:
+    name: CI passed
+    if: always()
+    needs: [test, package]
+    runs-on: ubuntu-latest
+    timeout-minutes: 2
+    steps:
+      - run: test "$RESULTS" = "success success"
+        env:
+          RESULTS: ${{ join(needs.*.result, ' ') }}
