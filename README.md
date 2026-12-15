@@ -50,7 +50,7 @@ You need [Claude Code](https://docs.anthropic.com/en/docs/claude-code) and these
 | Windows | `winget install OpenJS.NodeJS.LTS`<br>`winget install jqlang.jq`<br>`winget install Git.Git` |
 | macOS | `brew install node jq` |
 
-Open a new terminal afterwards. Linux has not been tested.
+Open a new terminal afterwards. On Linux the automated tests pass, but it has seen no everyday use yet: install Node.js 22.18 or later, `jq`, `git` and `curl` with your package manager.
 
 ### 2. Install the plugin
 

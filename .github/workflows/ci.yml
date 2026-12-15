@@ -37,6 +37,10 @@ jobs:
         run: |
           npm run pack:npm
           npm install -g ./target/foreman-agents-*.tgz
+          # the server only starts when its agents are on PATH; the handshake never runs them
+          mkdir target/agents
+          for agent in claude codex; do cp "$(command -v node)" "target/agents/$agent$([ "$RUNNER_OS" = Windows ] && echo .exe)"; done
+          export PATH="$PWD/target/agents:$PATH"
           init='{"jsonrpc":"2.0","id":1,"method":"initialize","params":{"protocolVersion":"2025-06-18","capabilities":{},"clientInfo":{"name":"ci","version":"1"}}}'
           { echo "$init"; sleep 10; } | foreman-agents team mcp --lead claude --agents claude,codex | grep '"name":"foreman-team"'
 

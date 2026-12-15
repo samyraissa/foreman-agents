@@ -8,7 +8,7 @@ Requirements, commands, settings and internals. To install, see the [README](../
 - **Node.js 22.18 or later.** The server runs its TypeScript sources directly, with no compile step.
 - **bash and [jq](https://jqlang.github.io/jq/)** in the shell Claude Code runs hooks in. On Windows that is Git Bash (shipped with Git for Windows); install jq there too.
 - **curl**, for `/foreman-agents start|stop|status` and for the answer hook that lets the pop-up answer the main agent's question (curl comes with Git Bash and macOS), and **git**, only to install from a clone.
-- **macOS or Windows (Git Bash).** Those are the platforms it has been used on. Linux is untested.
+- **macOS or Windows (Git Bash).** Those are the platforms it has been used on. On Linux the automated tests pass, but it has seen no everyday use.
 - A modern desktop browser.
 
 ## Install details
