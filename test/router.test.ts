@@ -77,7 +77,9 @@ test('ModelRouter: a warm session keeps its stronger model instead of downgradin
   now = start + 10 * 60_000;
   const followUp = router.pick('claude', signal());
   assert.deepEqual([followUp.args, followUp.tier], [['--model', 'opus'], 'deep']);
-  assert.deepEqual([followUp.reason, followUp.kept], ['inbox', true]);
+  assert.deepEqual([followUp.reason, followUp.kept, 'requests' in followUp], ['inbox', true, false]);
+  const review = router.pick('claude', signal({ requests: ['review'] }));
+  assert.deepEqual([review.model, review.reason, review.requests, review.kept], ['opus', 'request', ['review'], true]);
   now = start + 3_600_000;                                           // the cache expired: a cold start costs the same on any model
   assert.deepEqual(router.pick('claude', signal()).args, ['--model', 'haiku']);
 });
