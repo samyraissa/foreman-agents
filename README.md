@@ -11,7 +11,7 @@
 [![Release](https://img.shields.io/github/v/release/samyraissa/foreman-agents?style=flat)](https://github.com/samyraissa/foreman-agents/releases)
 [![License: MIT](https://img.shields.io/badge/license-MIT-blue?style=flat)](LICENSE)
 
-<a href="#try-it-in-one-minute">Try it</a> • <a href="#install">Install</a> • <a href="#run-a-team">Run a team</a> • <a href="#something-not-working">Help</a> • <a href="#documentation">Docs</a> • <a href="#credits-and-licenses">Credits</a>
+<a href="#try-it-in-one-minute">Try it</a> • <a href="#install">Install</a> • <a href="#run-a-team">Run a team</a> • <a href="#use-it-as-an-mcp-server">MCP</a> • <a href="#something-not-working">Help</a> • <a href="#documentation">Docs</a> • <a href="#credits-and-licenses">Credits</a>
 
 </div>
 
@@ -31,12 +31,10 @@ The dashboard runs only on your computer. The interface is in English, Turkish a
 
 ## Try it in one minute
 
-See a demo with made-up sessions, without installing anything into Claude Code. You need [Git](https://git-scm.com/downloads) and [Node.js](https://nodejs.org/) 22.18 or later.
+See a demo with made-up sessions, without installing anything. You only need [Node.js](https://nodejs.org/) 22.18 or later.
 
 ```sh
-git clone https://github.com/samyraissa/foreman-agents.git
-cd foreman-agents
-node src/cli.ts simulate --scenario pixel --port 4787
+npx -y https://github.com/samyraissa/foreman-agents/releases/latest/download/foreman-agents.tgz simulate --scenario pixel --port 4787
 ```
 
 Open <http://127.0.0.1:4787/>. Press `Ctrl+C` in the terminal to stop.
@@ -106,21 +104,21 @@ The flames, the cat, the couriers and everything else are explained in [What you
 
 ## Run a team
 
-Team mode gives several coding agents one goal and lets them split the work, message each other and review the result. It needs a clone of this repo and at least one agent CLI, installed and signed in. Codex and OpenCode are used unless you choose others.
+Team mode gives several coding agents one goal and lets them split the work, message each other and review the result. It needs at least one agent CLI, installed and signed in. Codex and OpenCode are used unless you choose others.
 
-**1. Set up and start the dashboard:**
+**1. Install the `foreman-agents` command and start the dashboard:**
 
 ```sh
-git clone https://github.com/samyraissa/foreman-agents.git
-cd foreman-agents
-npm ci --omit=dev
-node src/cli.ts serve
+npm install -g https://github.com/samyraissa/foreman-agents/releases/latest/download/foreman-agents.tgz
+foreman-agents serve
 ```
 
-**2. In a second terminal, in the same folder, give the team a goal:**
+If the plugin's dashboard is already running (`/foreman-agents start`), skip `serve`: teams show up there.
+
+**2. In a second terminal, give the team a goal:**
 
 ```sh
-node src/cli.ts team run --project /path/to/project --agents claude,codex --goal "Add input validation and have another teammate review it"
+foreman-agents team run --project /path/to/project --agents claude,codex --goal "Add input validation and have another teammate review it"
 ```
 
 **3. Open the link it prints** to follow the plan, tasks and messages.
@@ -130,6 +128,32 @@ node src/cli.ts team run --project /path/to/project --agents claude,codex --goal
 
 Permissions, model choice, shared memory and Antigravity setup are in [Team mode](docs/team-mode.md).
 
+## Use it as an MCP server
+
+This gives the agent you are talking to a team it can call for a second opinion or hand work to. Install the command and register it, from your project's folder:
+
+```sh
+npm install -g https://github.com/samyraissa/foreman-agents/releases/latest/download/foreman-agents.tgz
+claude mcp add --transport stdio --scope local foreman_team -- foreman-agents team mcp --lead claude --agents claude,codex
+```
+
+Restart Claude Code and ask, for example, *"use foreman_team to get a second opinion on this change"*. Change `--agents` to the CLIs you have.
+
+Other MCP clients take the same command in their configuration:
+
+```json
+{
+  "mcpServers": {
+    "foreman_team": {
+      "command": "foreman-agents",
+      "args": ["team", "mcp", "--lead", "codex", "--agents", "codex,claude", "--project", "/absolute/path/to/project"]
+    }
+  }
+}
+```
+
+To update, run the `npm install -g` line again. More in [Team mode](docs/team-mode.md#use-an-interactive-session-as-the-lead).
+
 ## Something not working?
 
 | Problem | What to do |
@@ -138,7 +162,8 @@ Permissions, model choice, shared memory and Antigravity setup are in [Team mode
 | `/foreman-agents` is not found | Restart Claude Code or run `/reload-plugins`. If another skill has that name, use `/foreman-agents:foreman-agents`. |
 | The page does not open | Type `/foreman-agents status`, then `/foreman-agents start`. |
 | The port is taken | Put `port=4800` in `~/.claude/foreman-agents.conf` and start it again. |
-| Every event shows up twice | The plugin and a clone are both installed. Keep one: see [INSTALL.md](INSTALL.md). |
+| `foreman-agents` is not a command | Run the `npm install -g` line from [Run a team](#run-a-team), then open a new terminal. |
+| Every event shows up twice | The plugin and a clone or npm install are both hooked into Claude Code. Keep one: see [INSTALL.md](INSTALL.md). |
 
 Still stuck? [Open an issue](https://github.com/samyraissa/foreman-agents/issues). Bug reports and ideas are welcome there too.
 

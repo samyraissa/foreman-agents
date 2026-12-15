@@ -150,10 +150,20 @@ npm run build       # builds the UI into web/dist
 
 `web/dist` is committed, so the plugin and a fresh clone work without npm. **Run `npm run build` before every push.** The build writes a hash of the web sources to `web/dist/sources.sha256`, and `npm test` fails while `web/dist` is older than its sources.
 
-The empty `"overrides": {}` in `package.json` is on purpose: Claude Code skips its automatic `npm install` for a plugin that defines `overrides`, and the dashboard and hooks the plugin runs need no npm packages. Without it, every plugin install or update downloads the dev dependencies. Only team mode needs the runtime packages, and it runs from a clone after `npm ci --omit=dev`; `src/cli.ts` loads it lazily, so the plugin works without them.
+The empty `"overrides": {}` in `package.json` is on purpose: Claude Code skips its automatic `npm install` for a plugin that defines `overrides`, and the dashboard and hooks the plugin runs need no npm packages. Without it, every plugin install or update downloads the dev dependencies. Only team mode needs the runtime packages, and it runs from the npm package or from a clone after `npm ci --omit=dev`; `src/cli.ts` loads it lazily, so the plugin works without them.
 
 ### Releasing
 
 1. On `develop`, run `npm version <new version> --no-git-tag-version`, set the same version in `.claude-plugin/plugin.json`, and add a `## <new version> - <date>` section to `CHANGELOG.md`. `npm test` fails when these disagree.
 2. Run `npm run build`, since `web/dist` is stamped with the lockfile too, then commit and push.
-3. Merge `develop` into `main`. The Release workflow runs the CI checks, then creates the tag and the GitHub release from that changelog section. A push to `main` that keeps the version publishes nothing.
+3. Merge `develop` into `main`. The Release workflow runs the CI checks, then creates the tag and the GitHub release from that changelog section, with the npm package attached as `foreman-agents.tgz`. A push to `main` that keeps the version publishes nothing.
+
+`npm run pack:npm` builds that package in `target/`: Node does not run TypeScript from `node_modules`, so it holds compiled JavaScript. `package.json` stays `private` so that the sources are never published by mistake.
+
+To publish to the npm registry too, do this once:
+
+1. Sign in with `npm login`, then run `npm run pack:npm` and `npm publish ./target/npm --access public`.
+2. On npmjs.com, in the package's settings, add a trusted publisher: GitHub Actions, repository `samyraissa/foreman-agents`, workflow `release.yml`.
+3. On GitHub, under Settings > Secrets and variables > Actions > Variables, add `NPM_PUBLISH` with the value `true`.
+
+Each later release then goes to npm as well.

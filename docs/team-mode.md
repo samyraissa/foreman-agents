@@ -1,6 +1,6 @@
 # Team mode
 
-Team mode runs from a clone. Install Node.js 22.18 or later, then clone the repo, install its two runtime packages (`@modelcontextprotocol/sdk` and `zod`) and start the dashboard.
+Team mode runs from the npm package or from a clone. With the package, `npm install -g https://github.com/samyraissa/foreman-agents/releases/latest/download/foreman-agents.tgz` gives you the `foreman-agents` command: use it wherever this page says `node src/cli.ts`. For a clone, install Node.js 22.18 or later, then clone the repo, install its two runtime packages (`@modelcontextprotocol/sdk` and `zod`) and start the dashboard.
 
 ```sh
 git clone https://github.com/samyraissa/foreman-agents.git
@@ -62,7 +62,13 @@ The dashboard shows requests, assignees, status, and results under **Peer reques
 
 ## Use an interactive session as the lead
 
-Register the stdio server with the harness you work in. For Claude Code, run this from the target project and use the absolute path to this checkout's CLI.
+Register the stdio server with the harness you work in. For Claude Code with the npm package, run this from the target project.
+
+```sh
+claude mcp add --transport stdio --scope local foreman_team -- foreman-agents team mcp --lead claude --agents claude,codex,opencode
+```
+
+From a clone, use the absolute path to its CLI.
 
 ```sh
 claude mcp add --transport stdio --scope local foreman_team -- node /absolute/path/to/foreman-agents/src/cli.ts team mcp --lead claude --agents claude,codex,opencode

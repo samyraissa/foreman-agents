@@ -3,7 +3,7 @@
 All notable changes to foreman-agents. Entries before 0.2.0 are dated and come from foreman-vision, the project it is based on.
 The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
-## 0.3.1 - 2026-12-15
+## 0.4.0 - 2026-12-15
 
 ### Security
 
@@ -11,6 +11,7 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ### Added
 
+- npm package, attached to each release: `npm install -g https://github.com/samyraissa/foreman-agents/releases/latest/download/foreman-agents.tgz` gives a `foreman-agents` command for the dashboard, team mode and the `foreman_team` MCP server, without a clone.
 - Releases: each new version is published on the GitHub Releases page with its notes, after the tests pass on Windows, macOS and Linux.
 
 ### Documentation

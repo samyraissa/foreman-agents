@@ -1,6 +1,6 @@
 {
   "name": "foreman-agents",
-  "version": "0.3.1",
+  "version": "0.4.0",
   "private": true,
   "license": "MIT",
   "type": "module",
@@ -12,7 +12,8 @@
     "typecheck": "tsc && tsc -p web",
     "dev": "vite --config web/vite.config.ts",
     "build": "vite build --config web/vite.config.ts",
-    "fv": "node src/cli.ts"
+    "fv": "node src/cli.ts",
+    "pack:npm": "node scripts/pack.ts && npm pack ./target/npm --pack-destination target"
   },
   "devDependencies": {
     "@types/node": "^24.0.0",

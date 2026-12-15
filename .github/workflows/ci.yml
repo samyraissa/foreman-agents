@@ -32,6 +32,13 @@ jobs:
       - run: npm ci
       - run: npm run typecheck
       - run: npm test
+      - name: Install the npm package and start its MCP server
+        shell: bash
+        run: |
+          npm run pack:npm
+          npm install -g ./target/foreman-agents-*.tgz
+          init='{"jsonrpc":"2.0","id":1,"method":"initialize","params":{"protocolVersion":"2025-06-18","capabilities":{},"clientInfo":{"name":"ci","version":"1"}}}'
+          { echo "$init"; sleep 10; } | foreman-agents team mcp --lead claude --agents claude,codex | grep '"name":"foreman-team"'
 
   package:
     name: Dependencies and web/dist
