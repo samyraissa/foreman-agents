@@ -48,9 +48,10 @@ button { font: inherit; color: inherit; }
 .team-columns p { margin: 3px 0 0; white-space: pre-wrap; }
 .team-requests { margin-top: 10px; }
 .team-columns summary { color: var(--accent); cursor: pointer; }
-.team-empty, .team-state, .team-route { color: var(--dim); }
-.team-route { margin: 2px 0; font-size: 0.85em; }
-.team-route:empty { display: none; }
+.team-empty, .team-state, .team-usage { color: var(--dim); }
+.team-usage { margin: 2px 0; font-size: 0.85em; }
+/* The router's choice reads as a tag: tier, model or effort, and the reason. */
+.team-route { display: inline-block; margin: 2px 0; padding: 1px 6px; border: 1px solid var(--accent); border-radius: 4px; color: var(--accent); font-size: 0.85em; }
 .team-state.working { color: var(--run); }
 .team-state.claimed { color: var(--accent); }
 .team-state.failed { color: var(--fail); }

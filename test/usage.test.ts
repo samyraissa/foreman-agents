@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { addUsage, claudeUsage, codexUsage, openCodeUsage, usageText } from '../src/team/usage.ts';
+import { addUsage, antigravityUsage, claudeUsage, codexUsage, openCodeUsage, usageText } from '../src/team/usage.ts';
 import { usageFigures } from '../shared/team.ts';
 
 // Recorded from `claude --print --output-format stream-json --verbose --model haiku` (Claude Code 2.1.345).
@@ -79,4 +79,13 @@ test('the turn model is the one that cost the most, not a helper model Claude Co
     },
   };
   assert.equal(claudeUsage(event)?.model, 'claude-sonnet-5-5');
+});
+
+// Recorded from `agy -p … --output-format stream-json` (Antigravity CLI 1.5.30): total is input + output, so thinking is
+// part of the output, and turns with more cache reads than input show that the cache reads are not part of the input.
+test('antigravityUsage reads the result event, adding the cache reads to the input and leaving thinking inside the output', () => {
+  const usage = { input_tokens: 79591, output_tokens: 811, thinking_tokens: 594, cache_read_tokens: 71625, total_tokens: 80402 };
+  assert.deepEqual(antigravityUsage({ event: 'result', result: { status: 'SUCCESS', usage } }), { input: 151216, cached: 71625, cacheWrite: 0, output: 811 });
+  assert.equal(antigravityUsage({ event: 'step_update', step_update: { usage } }), undefined);
+  assert.equal(antigravityUsage({ event: 'result', result: { status: 'SUCCESS' } }), undefined);
 });

@@ -1,7 +1,7 @@
 import { randomBytes, randomUUID } from 'node:crypto';
 import { appendFileSync, mkdirSync } from 'node:fs';
 import { join } from 'node:path';
-import type { Harness, PlanConsensus, SquadView, TeamMember, TeamMessage, TeamRequest, TeamUpdate, TeamView, TeamWarRoom } from '../../shared/team.ts';
+import type { Harness, MemberRoute, PlanConsensus, SquadView, TeamMember, TeamMessage, TeamRequest, TeamUpdate, TeamView, TeamWarRoom } from '../../shared/team.ts';
 import type { SpoolLine } from '../../shared/types.ts';
 import { activeWarRoom } from './coordination.ts';
 import { startTeamMcp } from './mcp.ts';
@@ -99,6 +99,11 @@ function promptFor(member: Harness, initial: boolean, goal: string, work: TurnWo
   const role = squad || work.requests.length ? '' : ` Suggested role: ${ROLES[member]}`;
   const instructions = initial ? `${FIRST_TURN}\nYour team name is ${member}.${role}${squadInstructions(squad, member)}\n\nUser goal:\n${goal}`
     : 'Continue collaborating on the same user goal. Use foreman_team to check kanban/peer_activity/interferences and handle messages, requests, consensus, and war rooms.';
+  return `${instructions}${focusFor(member, work, squad)}\n\n${context}`;
+}
+
+/** What this turn must deal with first: an open war room, plan concerns, or assigned requests. */
+function focusFor(member: Harness, work: TurnWork, squad?: SquadView) {
   const warRoomFocus = work.warRoom
     ? (squad?.coordinator === member
       ? '\nAn active war room is open with teammate input. Synthesize the best pragmatic path and call war_room_resolve (updating the squad plan if the approach changed).'
@@ -108,7 +113,7 @@ function promptFor(member: Harness, initial: boolean, goal: string, work: TurnWo
     ? '\nOne or more teammates raised a plan_consensus concern about the current plan or task interferences. Address the concern directly (align via send, revise the plan with plan_publish, or open a war room if needed) to restore team consensus.'
     : '';
   const requestFocus = work.requests.length ? '\nHandle the assigned requests first and stay within the brief of each. Return each result via request_finish using its ID, then end the turn unless you have other explicitly assigned work.' : '';
-  return `${instructions}${warRoomFocus}${concernFocus}${requestFocus}\n\n${context}`;
+  return `${warRoomFocus}${concernFocus}${requestFocus}`;
 }
 
 function makeJournal(spoolDir: string, cwd: string, sid: string) {
@@ -170,8 +175,10 @@ export function turnSignal({ squad, tasks }: TeamView, { id, turns }: TeamMember
 /** The member as the dashboard shows it: the model that actually ran (Claude Code reports it) and the usage so far. */
 function routed(member: TeamMember, route: Route | undefined, result?: TeamResult): Pick<TeamMember, 'route' | 'usage'> {
   const usage = addUsage(member.usage, result?.usage);
+  const model = result?.model ?? route?.model;
+  const { args: _, ...shown } = route ?? {};
   return {
-    ...(route && { route: { tier: route.tier, reason: route.reason, model: result?.model ?? route.model } }),
+    ...(route && { route: { ...shown as MemberRoute, ...(model && { model }) } }),
     ...(usage && { usage }),
   };
 }
@@ -307,7 +314,7 @@ function finishTeam(team: ActiveTeam, sid: string) {
   const problems = teamProblems(team);
   const ok = !team.signal.aborted && Object.values(problems).every(problem => !problem) && view.members.every(member => member.status === 'done');
   const cachedRequests = requests.all.filter(request => request.cachedFrom).length;
-  return { sid, ok, members: view.members, ...problems, cachedRequests };
+  return { sid, ok, members: view.members, tasks: view.tasks, ...problems, cachedRequests };
 }
 
 function teamProblems(team: ActiveTeam) {

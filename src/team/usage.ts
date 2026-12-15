@@ -41,6 +41,14 @@ export function openCodeUsage(event: Event): TurnUsage | undefined {
   };
 }
 
+/** Antigravity's `result` event sums the turn; its input leaves out the cache reads, and its output already counts thinking. */
+export function antigravityUsage(event: Event): TurnUsage | undefined {
+  const u = obj(obj(event.result).usage);
+  if (event.event !== 'result' || !('input_tokens' in u)) return;
+  const cached = num(u.cache_read_tokens);
+  return { input: num(u.input_tokens) + cached, cached, cacheWrite: 0, output: num(u.output_tokens) };
+}
+
 export function addUsage(a: TokenUsage | undefined, b: TokenUsage | undefined): TokenUsage | undefined {
   if (!a || !b) return a ?? b;
   const cost = a.costUsd === undefined && b.costUsd === undefined ? undefined : (a.costUsd ?? 0) + (b.costUsd ?? 0);

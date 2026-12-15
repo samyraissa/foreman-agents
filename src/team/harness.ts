@@ -6,7 +6,7 @@ import type { Harness } from '../../shared/team.ts';
 import type { TeamResult, TeamTurn } from './run.ts';
 import { antigravityResult, prepareAntigravity } from './antigravity.ts';
 import type { TurnUsage } from './router.ts';
-import { addUsage, claudeUsage, codexUsage, openCodeUsage } from './usage.ts';
+import { addUsage, antigravityUsage, claudeUsage, codexUsage, openCodeUsage } from './usage.ts';
 
 const TOKEN = 'FOREMAN_TEAM_TOKEN';
 const MCP = 'foreman_team';
@@ -130,6 +130,7 @@ function noteClaude(out: Output, event: Record<string, unknown>) {
 }
 
 function noteAntigravity(out: Output, event: Record<string, unknown>) {
+  addTurnUsage(out, antigravityUsage(event));
   const result = antigravityResult(event);
   if (!result) return;
   if ('error' in result) { out.error = result.error; out.failed = true; }

@@ -88,7 +88,7 @@ test('the squad plans with a peer before starting dependent, verifiable work', {
   // Planning without a plan and answering a brainstorm both need the deep tier; OpenCode keeps its own model.
   assert.deepEqual(models, [['codex', ['-c', 'model_reasoning_effort="high"']], ['opencode', []]]);
   assert.deepEqual(result.members.map(member => member.route?.tier), ['deep', 'deep']);
-  assert.match(result.members[1].route!.reason, /brainstorm/);
+  assert.equal(result.members[1].route!.reason, 'brainstorm');
 });
 
 test('room memory survives a new run and is shared with another harness only in the same project', { timeout: 10_000 }, async t => {
@@ -984,7 +984,7 @@ test('the router picks a model per turn, keeps a warm cache and totals usage per
   assert.deepEqual(models.claude, [['--model', 'sonnet'], ['--model', 'sonnet']]);
   const claude = result.members.find(member => member.id === 'claude')!;
   assert.equal(claude.route?.model, 'claude-sonnet-x');
-  assert.match(claude.route!.reason, /warm prompt cache/);
+  assert.equal(claude.route!.kept, true);
   assert.deepEqual(claude.usage, { input: 2000, cached: 1600, cacheWrite: 200, output: 40, costUsd: 0.02 });
   assert.equal(result.cachedRequests, 0);
 });

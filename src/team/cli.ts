@@ -5,11 +5,11 @@ import { flag, num, type Config } from '../config.ts';
 import { createHarnessRunner } from './harness.ts';
 import { memberServer, memorySearchInput } from './mcp.ts';
 import { RoomMemory } from './memory.ts';
-import { ModelRouter, parseTierModels } from './router.ts';
+import { ModelRouter, parseTierModels, routeReason } from './router.ts';
 import { runTeam } from './run.ts';
 import { addUsage, usageText } from './usage.ts';
 import type { TeamWorkspace } from './workspace.ts';
-import type { TeamMember, TokenUsage } from '../../shared/team.ts';
+import type { MemberRoute, TeamMember, TeamTask, TokenUsage } from '../../shared/team.ts';
 
 const USAGE = 'usage: node src/cli.ts team run --goal "…" [--lead HARNESS] [--agents LIST] [--route on|off] [--HARNESS-model MODEL] [--HARNESS-models light=…,standard=…,deep=…] | team mcp --lead HARNESS [--agents LIST] | team history [--project PATH] [--kind KIND] [--query TEXT] [--file PATH] [--id ID]';
 const DEFAULT_WORKERS = ['codex', 'opencode'] as const;
@@ -48,10 +48,19 @@ export function routerFrom(argv: string[], members: Harness[]) {
   });
 }
 
-export function memberLine(member: TeamMember) {
-  const route = member.route ? ` · ${member.route.tier}${member.route.model ? ' ' + member.route.model : ''}` : '';
-  return `${member.id} · ${member.status} · ${member.turns} turn(s)${route}${member.usage ? ' · ' + usageText(member.usage) : ''}`;
+/** "deep default model, high effort (plan the squad)" */
+export function routeLine(route: MemberRoute) {
+  const effort = route.effort ? `, ${route.effort} effort` : '';
+  return `${route.tier} ${route.model ?? 'default model'}${effort} (${routeReason(route)})`;
 }
+
+export function memberLine(member: TeamMember) {
+  return [member.id, member.status, `${member.turns} turn(s)`, member.route && routeLine(member.route), member.usage && usageText(member.usage)]
+    .filter(Boolean).join(' · ');
+}
+
+const taskLine = (task: TeamTask) => ['-', task.status, '·', task.title, task.owner && `· ${task.owner}`, task.route && `· ${routeLine(task.route)}`]
+  .filter(Boolean).join(' ');
 
 type TeamOutcome = Awaited<ReturnType<typeof runTeam>>;
 
@@ -72,6 +81,8 @@ export function printResult(result: TeamOutcome) {
   const total = result.members.reduce<TokenUsage | undefined>((sum, member) => addUsage(sum, member.usage), undefined);
   if (total) console.log(`\nTeam usage: ${usageText(total)}`);
   if (result.cachedRequests) console.log(`Request results reused from cache: ${result.cachedRequests}`);
+  if (result.tasks.length) console.log('\nTasks:');
+  for (const task of result.tasks) console.log(taskLine(task));
   for (const [key, text] of WARNINGS) if (result[key]) console.error(text(result[key]));
 }
 

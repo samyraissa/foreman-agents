@@ -2,7 +2,7 @@ import { createHash, randomUUID } from 'node:crypto';
 import { EventEmitter, once } from 'node:events';
 import { readFileSync, statSync } from 'node:fs';
 import { join } from 'node:path';
-import type { Harness, RequestKind, TeamRequest, TeamUpdate, TeamView } from '../../shared/team.ts';
+import { routeOf, type Harness, type RequestKind, type TeamRequest, type TeamUpdate, type TeamView } from '../../shared/team.ts';
 import { assertPathsAvailable, projectPaths } from './paths.ts';
 import { isPending } from './state.ts';
 import { assertWorkReady } from './coordination.ts';
@@ -130,7 +130,7 @@ export class TeamRequests {
     if (request.to !== member) throw new Error('Only the assigned teammate can finish this request');
     if (request.status === status && request.result === result && request.verification === verification) return request;
     this.assertFinishable(request, status, verification);
-    const finished = this.save({ ...request, status, result, ...(verification && { verification }) }, true);
+    const finished = this.save({ ...request, status, result, ...(verification && { verification }), ...routeOf(this.view, member) }, true);
     if (status === 'completed') this.remember(finished);
     return finished;
   }

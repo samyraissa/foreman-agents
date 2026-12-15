@@ -21,8 +21,33 @@ export function usageFigures(u: TokenUsage) {
   };
 }
 
-/** The model the router picked for a member's latest turn, and why. model is undefined when the harness keeps its own default. */
-export interface MemberRoute { tier: Tier; model?: string; reason: string }
+export const EFFORTS = ['low', 'medium', 'high'] as const;
+export type Effort = typeof EFFORTS[number];
+
+/** Why the router gave a turn its tier. The dashboard and the CLI word it; request carries the request kinds. */
+export const ROUTE_REASONS = ['warRoom', 'concerns', 'plan', 'brainstorm', 'request', 'firstTurn', 'warRoomNote', 'ownTask', 'integrate', 'inbox'] as const;
+export type RouteReason = typeof ROUTE_REASONS[number];
+
+/**
+ * The model the router picked for a turn, and why. model is undefined when the harness keeps its own default;
+ * effort is the reasoning effort it gets instead. fixed: a --<harness>-model flag chose the model;
+ * kept: a stronger model stayed on to reuse its warm prompt cache.
+ */
+export interface MemberRoute {
+  tier: Tier;
+  model?: string;
+  effort?: Effort;
+  reason: RouteReason;
+  requests?: RequestKind[];
+  fixed?: true;
+  kept?: true;
+}
+
+/** The member's current route, as a spreadable field: a task or request worked in that turn records it. */
+export function routeOf(view: { members: TeamMember[] }, id: Harness): { route?: MemberRoute } {
+  const route = view.members.find(member => member.id === id)?.route;
+  return route ? { route } : {};
+}
 
 export interface TeamMember {
   id: Harness;
@@ -54,6 +79,8 @@ export interface TeamTask {
   verification?: string;
   progress?: string;
   updated_at?: number;
+  /** The model route of the turn that last claimed, updated or finished it. */
+  route?: MemberRoute;
 }
 
 export const REQUEST_KINDS = ['analysis', 'brainstorm', 'review', 'delegate'] as const;
@@ -72,6 +99,8 @@ export interface TeamRequest {
   verification?: string;
   /** Set when the result was reused from an earlier identical request on unchanged files. */
   cachedFrom?: string;
+  /** The model route of the turn that answered it. */
+  route?: MemberRoute;
 }
 
 export const CONSENSUS_STATUSES = ['agreed', 'concern'] as const;

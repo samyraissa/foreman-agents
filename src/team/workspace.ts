@@ -1,5 +1,5 @@
 import { randomUUID } from 'node:crypto';
-import { detectInterferences, type Harness, type TeamTask, type TeamUpdate, type TeamView } from '../../shared/team.ts';
+import { detectInterferences, routeOf, type Harness, type TeamTask, type TeamUpdate, type TeamView } from '../../shared/team.ts';
 import type { RoomMemory } from './memory.ts';
 import {
   assertTaskCohesive, assertWorkReady, consensusSummary, draftPlan, noteWarRoom, openWarRoom, recordConsensus, resolveWarRoom,
@@ -149,7 +149,7 @@ export class TeamWorkspace {
     if (task.status !== 'open') throw new Error('Task is unavailable');
     if (task.after?.some(dependency => this.task(dependency).status !== 'done')) throw new Error('Finish the task dependencies before claiming it');
     assertPathsAvailable(this.view, task.files, member);
-    return this.save({ ...task, status: 'claimed', owner: member, updated_at: Date.now() });
+    return this.save({ ...task, status: 'claimed', owner: member, updated_at: Date.now(), ...routeOf(this.view, member) });
   }
 
   updateTask(member: Harness, id: string, progress: string, files?: string[]) {
@@ -161,7 +161,7 @@ export class TeamWorkspace {
       assertTaskCohesive(this.view, task.title, normalized, task.after ?? [], task.id);
     }
     const unchanged = task.progress === progress && JSON.stringify(task.files) === JSON.stringify(normalized);
-    const saved = unchanged ? task : this.save({ ...task, files: normalized, progress, updated_at: Date.now() });
+    const saved = unchanged ? task : this.save({ ...task, files: normalized, progress, updated_at: Date.now(), ...routeOf(this.view, member) });
     return { task: saved, interferences: detectInterferences(this.view.tasks).filter(item => item.tasks.includes(id)) };
   }
 
@@ -170,7 +170,7 @@ export class TeamWorkspace {
     if (task.status === 'done' && task.owner === member && task.result === result && task.verification === verification) return task;
     if (task.status !== 'claimed' || task.owner !== member) throw new Error('Only the task owner can finish it');
     if (this.view.squad && !verification) throw new Error('Record verification evidence before finishing the task');
-    return this.save({ ...task, status: 'done', result, ...(verification && { verification }) });
+    return this.save({ ...task, status: 'done', result, ...(verification && { verification }), ...routeOf(this.view, member) });
   }
 
   release(member: Harness, id: string) {

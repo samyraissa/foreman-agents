@@ -2,34 +2,39 @@ import { applyTeamUpdate } from '../src/team/state.ts';
 import { turnSignal } from '../src/team/run.ts';
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { classifyTurn, ModelRouter, parseTierModels, type TurnSignal } from '../src/team/router.ts';
+import { classifyTurn, ModelRouter, parseTierModels, routeReason, type TurnSignal } from '../src/team/router.ts';
 
 const signal = (over: Partial<TurnSignal> = {}): TurnSignal => ({
   initial: false, coordinator: false, planPublished: true, ownsOpenTask: false, requests: [], warRoom: false, concerns: false, ...over,
 });
 
 test('classifyTurn: planning, brainstorms and synthesis are deep; building and reviewing standard; inbox follow-ups light', () => {
-  const cases: [Partial<TurnSignal>, string][] = [
-    [{ initial: true, coordinator: true, planPublished: false }, 'deep'],
-    [{ coordinator: true, planPublished: false }, 'deep'],          // collecting brainstorms to publish the plan
-    [{ coordinator: true, warRoom: true }, 'deep'],
-    [{ coordinator: true, concerns: true }, 'deep'],
-    [{ requests: ['brainstorm'] }, 'deep'],
-    [{ requests: ['review', 'brainstorm'] }, 'deep'],
-    [{ requests: ['review'] }, 'standard'],
-    [{ requests: ['analysis'] }, 'standard'],
-    [{ requests: ['delegate'] }, 'standard'],
-    [{ initial: true }, 'standard'],
-    [{ warRoom: true }, 'standard'],                                 // a teammate's note, not the resolution
-    [{ ownsOpenTask: true }, 'standard'],                            // still building its claimed task
-    [{ coordinator: true }, 'standard'],                             // integrating after the plan
-    [{}, 'light'],
+  const cases: [Partial<TurnSignal>, string, string][] = [
+    [{ initial: true, coordinator: true, planPublished: false }, 'deep', 'plan'],
+    [{ coordinator: true, planPublished: false }, 'deep', 'plan'],   // collecting brainstorms to publish the plan
+    [{ coordinator: true, warRoom: true }, 'deep', 'warRoom'],
+    [{ coordinator: true, concerns: true }, 'deep', 'concerns'],
+    [{ requests: ['brainstorm'] }, 'deep', 'brainstorm'],
+    [{ requests: ['review', 'brainstorm'] }, 'deep', 'brainstorm'],
+    [{ requests: ['review'] }, 'standard', 'request'],
+    [{ requests: ['analysis'] }, 'standard', 'request'],
+    [{ requests: ['delegate'] }, 'standard', 'request'],
+    [{ initial: true }, 'standard', 'firstTurn'],
+    [{ warRoom: true }, 'standard', 'warRoomNote'],                  // a teammate's note, not the resolution
+    [{ ownsOpenTask: true }, 'standard', 'ownTask'],                 // still building its claimed task
+    [{ coordinator: true }, 'standard', 'integrate'],                // integrating after the plan
+    [{}, 'light', 'inbox'],
   ];
-  for (const [over, tier] of cases) assert.equal(classifyTurn(signal(over)).tier, tier, JSON.stringify(over));
-  assert.match(classifyTurn(signal({ requests: ['brainstorm'] })).reason, /brainstorm/);
+  for (const [over, tier, reason] of cases) {
+    const got = classifyTurn(signal(over));
+    assert.deepEqual([got.tier, got.reason], [tier, reason], JSON.stringify(over));
+  }
+  assert.deepEqual(classifyTurn(signal({ requests: ['review', 'brainstorm'] })), { tier: 'deep', reason: 'brainstorm' });
+  assert.deepEqual(classifyTurn(signal({ requests: ['review', 'analysis', 'review'] })), { tier: 'standard', reason: 'request', requests: ['review', 'analysis'] });
+  assert.deepEqual(classifyTurn(signal({ coordinator: true, planPublished: false })), { tier: 'deep', reason: 'plan' });
 });
 
-test('ModelRouter: Claude Code gets a model per tier, Codex a reasoning effort, OpenCode and Antigravity keep their default', () => {
+test('ModelRouter: Claude Code gets a model per tier, Codex and Antigravity a reasoning effort, OpenCode keeps its default', () => {
   const router = new ModelRouter({});
   const deep = signal({ initial: true, coordinator: true, planPublished: false });
   assert.deepEqual(router.pick('claude', deep).args, ['--model', 'opus']);
@@ -37,17 +42,19 @@ test('ModelRouter: Claude Code gets a model per tier, Codex a reasoning effort, 
   assert.deepEqual(router.pick('claude', signal()).args, ['--model', 'haiku']);
   assert.deepEqual(router.pick('codex', deep).args, ['-c', 'model_reasoning_effort="high"']);
   assert.deepEqual(router.pick('codex', signal()).args, ['-c', 'model_reasoning_effort="low"']);
-  for (const member of ['opencode', 'antigravity'] as const) {
-    const route = router.pick(member, deep);
-    assert.deepEqual([route.args, route.model, route.tier], [[], undefined, 'deep']);
-  }
+  assert.deepEqual(router.pick('antigravity', deep).args, ['--effort', 'high']);
+  assert.deepEqual(router.pick('antigravity', signal({ requests: ['review'] })).args, ['--effort', 'medium']);
+  assert.equal(router.pick('codex', deep).effort, 'high');
+  assert.equal(router.pick('claude', deep).effort, undefined);
+  const route = router.pick('opencode', deep);
+  assert.deepEqual([route.args, route.model, route.effort, route.tier], [[], undefined, undefined, 'deep']);
 });
 
 test('ModelRouter: a fixed --<harness>-model wins over the tier, and routing off keeps only fixed models', () => {
   const fixed = new ModelRouter({ fixed: { claude: 'claude-sonnet-5-5' } });
   const route = fixed.pick('claude', signal());
   assert.deepEqual([route.args, route.model, route.tier], [['--model', 'claude-sonnet-5-5'], 'claude-sonnet-5-5', 'light']);
-  assert.match(route.reason, /fixed/);
+  assert.deepEqual([route.reason, route.fixed], ['inbox', true]);
   const off = new ModelRouter({ enabled: false, fixed: { codex: 'gpt-x' } });
   assert.deepEqual(off.pick('claude', signal({ initial: true, coordinator: true, planPublished: false })).args, []);
   assert.deepEqual(off.pick('codex', signal()).args, ['--model', 'gpt-x']);
@@ -70,7 +77,7 @@ test('ModelRouter: a warm session keeps its stronger model instead of downgradin
   now = start + 10 * 60_000;
   const followUp = router.pick('claude', signal());
   assert.deepEqual([followUp.args, followUp.tier], [['--model', 'opus'], 'deep']);
-  assert.match(followUp.reason, /kept opus to reuse its warm prompt cache/);
+  assert.deepEqual([followUp.reason, followUp.kept], ['inbox', true]);
   now = start + 3_600_000;                                           // the cache expired: a cold start costs the same on any model
   assert.deepEqual(router.pick('claude', signal()).args, ['--model', 'haiku']);
 });
@@ -82,7 +89,7 @@ test('ModelRouter: a warm default model is kept for a harness with only some tie
   router.settle('opencode', deep);
   const kept = router.pick('opencode', signal());
   assert.deepEqual([kept.args, kept.tier], [[], 'deep']);
-  assert.match(kept.reason, /kept the default model/);
+  assert.equal(kept.kept, true);
 });
 
 test('ModelRouter: quality wins on upgrades, the TTL defaults to five minutes, and a failed turn forgets the session', () => {
@@ -137,4 +144,12 @@ test('a turn signal reads the coordinator, plan, claimed tasks, requests, war ro
   const review = { kind: 'review' } as never;
   assert.deepEqual(turnSignal(view, member('codex'), busy, [review]), { ...base, coordinator: true, planPublished: true, requests: ['review'], warRoom: true, concerns: true });
   assert.equal(turnSignal(view, member('codex'), { ...idle, concerns: [] }, []).concerns, false);
+});
+
+test('routeReason words a route for the CLI, with a fixed model or a kept warm cache', () => {
+  assert.equal(routeReason({ tier: 'deep', reason: 'plan' }), 'plan the squad');
+  assert.equal(routeReason({ tier: 'standard', reason: 'request', requests: ['review', 'analysis'] }), 'review + analysis request');
+  assert.equal(routeReason({ tier: 'light', reason: 'inbox', fixed: true }), 'inbox follow-up; model fixed by flag');
+  assert.equal(routeReason({ tier: 'deep', reason: 'inbox', model: 'opus', kept: true }), 'inbox follow-up; kept opus to reuse its warm prompt cache');
+  assert.equal(routeReason({ tier: 'deep', reason: 'inbox', kept: true }), 'inbox follow-up; kept the default model to reuse its warm prompt cache');
 });
