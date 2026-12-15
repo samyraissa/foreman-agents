@@ -48,7 +48,7 @@ test('a query that starts like a flag stays a query, paths stay inside the proje
   const fit = await graph.find('FIT');
   assert.equal(fit.length, 6000);
   assert.ok(fit.endsWith('x'), 'an answer at the limit is whole');
-  await assert.rejects(graph.find('BOOM'), { message: 'graft: no index' });
+  await assert.rejects(graph.find('BOOM'), { message: '✗ no symbol "BOOM" in the graph — check spelling' }, 'a teammate is never told to index the project itself');
   await assert.rejects(graph.find('MUTE'), /Command failed/);
 });
 
@@ -82,6 +82,23 @@ test('teammates reach the shared code graph through the team MCP tools, and only
   await close();
   assert.equal(names.includes('code_find'), false);
   assert.equal(names.includes('memory_search'), true);
+});
+
+test('a query during a long first indexing says so instead of holding the teammate, and works once it is done', async t => {
+  const { spool, cwd } = setup(t);
+  process.env.FAKE_GRAFT_BUILD_MS = '1500';
+  t.after(() => { delete process.env.FAKE_GRAFT_BUILD_MS; });
+  const graph = CodeGraph.open(spool, cwd, fake, 50)!;
+  await assert.rejects(graph.find('early'), /still being indexed/);
+  await graph.build();
+  assert.match(await graph.find('later'), /-- later/);
+});
+
+test('a failed indexing still lets graft answer from what it has', async t => {
+  const { graph } = setup(t);
+  process.env.FAKE_GRAFT_BUILD_FAILS = '1';
+  t.after(() => { delete process.env.FAKE_GRAFT_BUILD_FAILS; });
+  assert.match(await graph.find('anyway'), /-- anyway/);
 });
 
 test('closing the code graph stops graft processes still running, so none outlives the run', async t => {

@@ -32,11 +32,28 @@ test('the team helpers start the code graph and Headroom when they are there, an
   const dir = mkdtempSync(join(tmpdir(), 'fv-helpers-'));
   t.after(() => rmSync(dir, { recursive: true, force: true }));
   const fixture = (name: string) => [process.execPath, join(import.meta.dirname, 'fixtures', name)];
-  const none = await teamHelpers(dir, dir, { graft: undefined, headroom: undefined, rtk: false });
+  const none = teamHelpers(dir, dir, { graft: undefined, headroom: undefined, rtk: false });
   assert.deepEqual([none.graph, none.headroom, /rtk/.test(none.guide)], [undefined, undefined, false]);
+  assert.equal(none.summary, 'Token savings: none · off: code graph, Headroom, rtk (the doctor command says how to add them)');
   await none.close();
-  const all = await teamHelpers(dir, dir, { graft: fixture('fake-graft.mjs'), headroom: fixture('fake-headroom.mjs'), rtk: true });
+  const all = teamHelpers(dir, dir, { graft: fixture('fake-graft.mjs'), headroom: fixture('fake-headroom.mjs'), rtk: true });
   assert.ok(all.graph && all.headroom);
   assert.match(all.guide, /rtk git status/);
+  assert.equal(all.summary, 'Token savings: code graph, Headroom, rtk');
   await all.close();
+});
+
+test('a Headroom that does not start is reported once, and closing a healthy one is not', async t => {
+  const dir = mkdtempSync(join(tmpdir(), 'fv-helpers-warn-'));
+  t.after(() => rmSync(dir, { recursive: true, force: true }));
+  const warnings: string[] = [];
+  t.mock.method(console, 'error', (text: string) => warnings.push(text));
+  const broken = teamHelpers(dir, dir, { graft: undefined, headroom: [join(dir, 'nothing')], rtk: false });
+  await broken.headroom!.ready;
+  await broken.close();
+  assert.deepEqual(warnings, ['Headroom did not start, so large outputs are not compressed. Run the doctor command to see why.']);
+  const closed = teamHelpers(dir, dir, { graft: undefined, headroom: [process.execPath, '-e', 'setInterval(() => {}, 1000)'], rtk: false });
+  await closed.close();
+  await closed.headroom!.ready;
+  assert.equal(warnings.length, 1);
 });

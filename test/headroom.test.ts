@@ -15,7 +15,8 @@ import { TeamWorkspace } from '../src/team/workspace.ts';
 const fake = [process.execPath, join(import.meta.dirname, 'fixtures', 'fake-headroom.mjs')];
 
 test('large outputs come back compressed with a hash to retrieve the original; small or barely smaller ones stay as they are', async t => {
-  const headroom = (await Headroom.start(fake, 1000))!;
+  const headroom = Headroom.start(fake, 1000)!;
+  assert.equal(await headroom.ready, true);
   t.after(() => headroom.close());
   assert.equal(await headroom.shrink('short'), 'short');
   const big = 'x'.repeat(5000);
@@ -28,14 +29,31 @@ test('large outputs come back compressed with a hash to retrieve the original; s
   assert.match(await headroom.shrink('a'.repeat(1000)), /Compressed by Headroom/, 'the threshold itself is compressed');
 });
 
-test('a Headroom that cannot start leaves compression off', async () => {
-  assert.equal(await Headroom.start(undefined), undefined);
-  assert.equal(await Headroom.start([join(tmpdir(), 'no-such-headroom-binary')]), undefined);
+test('a Headroom that is missing, cannot start or hangs leaves outputs as they are and never holds the team up', { timeout: 20_000 }, async () => {
+  const big = 'x'.repeat(5000);
+  assert.equal(Headroom.start(undefined), undefined);
+  const broken = Headroom.start([join(tmpdir(), 'no-such-headroom-binary')], 1000)!;
+  assert.equal(await broken.ready, false);
+  assert.equal(await broken.shrink(big), big);
+  await broken.close();
+  const hung = Headroom.start([process.execPath, '-e', 'setInterval(() => {}, 1000)'], 1000)!;
+  assert.equal(await hung.shrink(big), big, 'not ready yet: the output goes out whole at once');
+  await hung.close();
+  assert.equal(await hung.ready, false);
+});
+
+test('a compression that gets stuck gives the output back whole after its time limit', { timeout: 10_000 }, async t => {
+  const headroom = Headroom.start(fake, 1000, 100)!;
+  t.after(() => headroom.close());
+  await headroom.ready;
+  const stuck = 'STUCK'.padEnd(5000, 'z');
+  assert.equal(await headroom.shrink(stuck), stuck);
 });
 
 test('team tool outputs past the threshold reach teammates compressed, and headroom_retrieve returns the original', async t => {
   const spool = mkdtempSync(join(tmpdir(), 'fv-headroom-mcp-'));
-  const headroom = (await Headroom.start(fake, 300))!;
+  const headroom = Headroom.start(fake, 300)!;
+  await headroom.ready;
   const view = applyTeamUpdate(undefined, { kind: 'start', goal: 'Compress', members: ['codex', 'hermes'] })!;
   const memory = new RoomMemory(spool, spool);
   const ws = new TeamWorkspace(view, (update: TeamUpdate) => { applyTeamUpdate(view, update); }, () => {}, { maxTurns: 4 }, { memory, run: 'r', headroom });
