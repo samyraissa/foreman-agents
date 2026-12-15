@@ -162,7 +162,7 @@ daily work        intensive QA      released versions
 | Branch | What runs there | To move on |
 |---|---|---|
 | `develop` | **CI**: types, tests on Windows, macOS and Linux, the npm package, high-severity advisories, `web/dist` | a pull request to `staging` |
-| `staging` | **QA**: CI again (without macOS), the tests 5 times on Windows, macOS and Linux with Node 24 and 26, every simulator scenario in Chrome, a real plugin install, every dependency advisory and signature. **CodeQL** looks for security flaws | a pull request to `main`, once **QA passed** is green |
+| `staging` | **QA**: CI again (without macOS), the tests 5 times on Windows, macOS (Apple silicon and Intel) and Linux with Node 24 and 26, every simulator scenario in Chrome, a real plugin install, every dependency advisory and signature. **CodeQL** looks for security flaws | a pull request to `main`, once **QA passed** is green |
 | `main` | **Release**: CI once more (without macOS), then the tag, the GitHub release and the npm package | |
 
 Contributions and fixes, urgent ones included, start on `develop`. The **Branch flow** check fails a pull request that skips a step. Merge with "Create a merge commit": a squash would leave the branches with different histories.

@@ -18,8 +18,8 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        # macOS runners are scarce: develop tests the package there, then QA repeats the tests there
-        os: ${{ fromJSON((github.base_ref || github.ref_name) == 'develop' && '["windows-latest", "macos-latest", "ubuntu-latest"]' || '["windows-latest", "ubuntu-latest"]') }}
+        # macOS runners are scarce, the arm64 ones most: develop tests the package on Intel, then QA repeats the tests on both
+        os: ${{ fromJSON((github.base_ref || github.ref_name) == 'develop' && '["windows-latest", "macos-26-intel", "ubuntu-latest"]' || '["windows-latest", "ubuntu-latest"]') }}
         node: [24]
         include:
           - os: ubuntu-latest
