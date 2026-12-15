@@ -1,27 +1,14 @@
 import { execFile, type ChildProcess } from 'node:child_process';
 import { createHash } from 'node:crypto';
-import { existsSync, realpathSync, statSync } from 'node:fs';
+import { realpathSync } from 'node:fs';
 import { once } from 'node:events';
-import { delimiter, join } from 'node:path';
+import { join } from 'node:path';
 import { projectPaths } from './paths.ts';
 
 const ANSWER_LIMIT = 6000;
 const TRUNCATED = '… (truncated)';
 // graft otherwise leaves a telemetry id in the project's graft/ and edits its .gitignore, even with the index elsewhere.
 const CLEAN = { DO_NOT_TRACK: '1', GRAFT_NO_GITIGNORE: '1' };
-
-/**
- * The graft CLI, run without a shell so a teammate's query is never parsed by one: npm's global script on Windows
- * (where graft is a .cmd shim), or the executable it links to elsewhere. undefined turns the code graph off.
- */
-export function graftCommand(path = process.env.PATH ?? ''): string[] | undefined {
-  for (const dir of path.split(delimiter).filter(Boolean).map(dir => dir.replace(/^"|"$/g, ''))) {
-    const script = join(dir, 'node_modules', '@nanonets', 'graft', 'dist', 'bin', 'graft.js');
-    if (existsSync(script)) return [process.execPath, script];
-    const binary = join(dir, 'graft');
-    if (process.platform !== 'win32' && existsSync(binary) && statSync(binary).isFile()) return [binary];
-  }
-}
 
 /** graft starts each answer with a savings line addressed to whoever reads it; teammates get only the answer. */
 function answer(stdout: string) {

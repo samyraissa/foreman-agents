@@ -6,7 +6,7 @@ import { test } from 'node:test';
 import { Client } from '@modelcontextprotocol/sdk/client/index.js';
 import { InMemoryTransport } from '@modelcontextprotocol/sdk/inMemory.js';
 import type { TeamUpdate } from '../shared/team.ts';
-import { CodeGraph, graftCommand } from '../src/team/codegraph.ts';
+import { CodeGraph } from '../src/team/codegraph.ts';
 import { memberServer } from '../src/team/mcp.ts';
 import { RoomMemory } from '../src/team/memory.ts';
 import { applyTeamUpdate } from '../src/team/state.ts';
@@ -50,17 +50,6 @@ test('a query that starts like a flag stays a query, paths stay inside the proje
   assert.ok(fit.endsWith('x'), 'an answer at the limit is whole');
   await assert.rejects(graph.find('BOOM'), { message: 'graft: no index' });
   await assert.rejects(graph.find('MUTE'), /Command failed/);
-});
-
-test('graft is found as an npm global script or a plain executable, and its absence turns the graph off', t => {
-  const root = mkdtempSync(join(tmpdir(), 'fv-graft-path-'));
-  t.after(() => rmSync(root, { recursive: true, force: true }));
-  const script = join(root, 'node_modules', '@nanonets', 'graft', 'dist', 'bin', 'graft.js');
-  mkdirSync(join(script, '..'), { recursive: true });
-  writeFileSync(script, '');
-  assert.deepEqual(graftCommand(root), [process.execPath, script]);
-  assert.equal(graftCommand(join(root, 'missing')), undefined);
-  assert.equal(CodeGraph.open(root, root, undefined), undefined);
 });
 
 async function connected(spool: string, cwd: string, graph: CodeGraph | undefined) {

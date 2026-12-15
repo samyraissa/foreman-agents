@@ -1,30 +1,18 @@
 import assert from 'node:assert/strict';
-import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { mkdtempSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { test } from 'node:test';
 import { Client } from '@modelcontextprotocol/sdk/client/index.js';
 import { InMemoryTransport } from '@modelcontextprotocol/sdk/inMemory.js';
 import type { TeamUpdate } from '../shared/team.ts';
-import { Headroom, headroomCommand } from '../src/team/headroom.ts';
+import { Headroom } from '../src/team/headroom.ts';
 import { memberServer } from '../src/team/mcp.ts';
 import { RoomMemory } from '../src/team/memory.ts';
 import { applyTeamUpdate } from '../src/team/state.ts';
 import { TeamWorkspace } from '../src/team/workspace.ts';
 
 const fake = [process.execPath, join(import.meta.dirname, 'fixtures', 'fake-headroom.mjs')];
-
-test('the Headroom command comes from FOREMAN_HEADROOM, else headroom mcp serve on PATH, and off turns it off', t => {
-  const dir = mkdtempSync(join(tmpdir(), 'fv-headroom-'));
-  t.after(() => rmSync(dir, { recursive: true, force: true }));
-  assert.deepEqual(headroomCommand({ FOREMAN_HEADROOM: '["py","adapter.py"]' }, dir), ['py', 'adapter.py']);
-  assert.equal(headroomCommand({ FOREMAN_HEADROOM: 'off' }, dir), undefined);
-  for (const wrong of ['{"x":1}', '[]', '["py",1]']) assert.throws(() => headroomCommand({ FOREMAN_HEADROOM: wrong }, dir), /JSON array/);
-  assert.equal(headroomCommand({}, dir), undefined);
-  const binary = join(dir, process.platform === 'win32' ? 'headroom.exe' : 'headroom');
-  writeFileSync(binary, '');
-  assert.deepEqual(headroomCommand({}, dir), [binary, 'mcp', 'serve']);
-});
 
 test('large outputs come back compressed with a hash to retrieve the original; small or barely smaller ones stay as they are', async t => {
   const headroom = (await Headroom.start(fake, 1000))!;

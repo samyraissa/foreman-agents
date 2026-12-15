@@ -9,6 +9,23 @@ npm ci --omit=dev
 node src/cli.ts serve
 ```
 
+## What team mode needs
+
+`node src/cli.ts doctor` checks everything on this list: what is installed, whether it runs on this machine, and what to do when it does not. A run also stops at its start, before any agent works, if a selected agent is missing, and names all the missing ones with how to install them.
+
+| Dependency | Needed for | How to get it |
+| --- | --- | --- |
+| Node.js 22.18 or later | everything | [nodejs.org](https://nodejs.org/) |
+| `@modelcontextprotocol/sdk`, `zod` | the team tools | included in the npm package; `npm ci --omit=dev` in a clone. The plugin's folder does not have them, so team mode does not run from there |
+| At least one agent CLI, signed in | each member you select | Codex: `npm install -g @openai/codex`, `codex login`<br>OpenCode: `npm install -g opencode-ai`, `opencode auth login`<br>Claude Code: `npm install -g @anthropic-ai/claude-code`, `claude auth login`<br>Antigravity: [its CLI](https://antigravity.google/docs/cli), then open `agy` once<br>Hermes Agent: [its repository](https://github.com/NousResearch/hermes-agent), then `hermes model` |
+| graft (optional) | the shared code graph | `npm install -g @nanonets/graft` |
+| Headroom (optional) | compressing large tool outputs | `uv tool install "headroom-ai[all]"` |
+| rtk (optional) | shorter shell output | [rtk-ai/rtk](https://github.com/rtk-ai/rtk) |
+
+Without the optional ones a team works the same and spends more tokens.
+
+## Run a team
+
 If the plugin is installed, `/foreman-agents start` serves the same dashboard instead of `serve`; both use the default port and spool, so the team's floor shows up there.
 
 In a second terminal, start a team against the project where it should work.
@@ -116,7 +133,7 @@ node src/cli.ts team run --project /path/to/project --agents codex,hermes --goal
 
 ## Google Antigravity
 
-Install the Antigravity CLI (`agy`) on PATH and sign in once by opening `agy` interactively. Managed Antigravity turns use the official headless stream and resume by conversation ID. Foreman supplies its MCP connection and scoped permission through temporary, per-turn configuration. [Antigravity CLI headless mode](https://antigravity.google/docs/cli/headless/)
+Install the Antigravity CLI (`agy`) and sign in once by opening `agy` interactively. Foreman finds it on PATH or in `~/.gemini/bin`. Managed Antigravity turns use the official headless stream and resume by conversation ID. Foreman supplies its MCP connection and scoped permission through temporary, per-turn configuration. [Antigravity CLI headless mode](https://antigravity.google/docs/cli/headless/)
 
 ```sh
 node src/cli.ts team run --project /path/to/project --lead antigravity --agents antigravity,codex,opencode --goal "Plan the change and request an independent review"
