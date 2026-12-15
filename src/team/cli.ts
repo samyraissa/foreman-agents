@@ -57,13 +57,14 @@ export function routeLine(route: MemberRoute) {
   return `${route.tier} ${route.model ?? 'default model'}${effort} (${routeReason(route)})`;
 }
 
+/** Titles and model names come from the agents: without control characters they can neither drive the terminal nor fake a line. */
+const oneLine = (parts: unknown[], separator: string) => parts.filter(Boolean).join(separator).replace(/[\u0000-\u001f\u007f-\u009f]+/g, ' ');
+
 export function memberLine(member: TeamMember) {
-  return [member.id, member.status, `${member.turns} turn(s)`, member.route && routeLine(member.route), member.usage && usageText(member.usage)]
-    .filter(Boolean).join(' · ');
+  return oneLine([member.id, member.status, `${member.turns} turn(s)`, member.route && routeLine(member.route), member.usage && usageText(member.usage)], ' · ');
 }
 
-const taskLine = (task: TeamTask) => ['-', task.status, '·', task.title, task.owner && `· ${task.owner}`, task.route && `· ${routeLine(task.route)}`]
-  .filter(Boolean).join(' ');
+const taskLine = (task: TeamTask) => '- ' + oneLine([task.status, task.title, task.owner, task.route && routeLine(task.route)], ' · ');
 
 type TeamOutcome = Awaited<ReturnType<typeof runTeam>>;
 

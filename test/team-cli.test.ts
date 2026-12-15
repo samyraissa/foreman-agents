@@ -59,7 +59,7 @@ test('the run summary shows each member route and usage, the team total and cach
   printResult({
     sid: 's', ok: false, members: [claude, codex], cachedRequests: 2,
     tasks: [
-      { id: 't1', title: 'Fix slugify', files: [], owner: 'codex', status: 'done', result: 'ok', route: { tier: 'deep', reason: 'plan', effort: 'high' } },
+      { id: 't1', title: 'Fix\u001b[2J\nslugify', files: [], owner: 'codex', status: 'done', result: 'ok', route: { tier: 'deep', reason: 'plan', model: 'm\u009b1' } },
       { id: 't2', title: 'Unclaimed', files: [], owner: null, status: 'open', result: '' },
     ],
     undelivered: 0, unfinished: 1, failedRequests: 0, unobserved: 0, needsPlan: true, openWarRoom: false,
@@ -70,7 +70,7 @@ test('the run summary shows each member route and usage, the team total and cach
     '\nTeam usage: 1.0k in (75% cached) · 10 out · $0.5000',
     'Request results reused from cache: 2',
     '\nTasks:',
-    '- done · Fix slugify · codex · deep default model, high effort (plan the squad)',
+    '- done · Fix [2J slugify · codex · deep m 1 (plan the squad)',
     '- open · Unclaimed',
   ]);
   assert.deepEqual(errors, ['The coordinator did not publish a squad plan.', 'Unfinished tasks: 1']);
