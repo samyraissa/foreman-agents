@@ -2,6 +2,8 @@
 
 <h3 align="center">Watch your coding agents work in a live pixel-art office</h3>
 
+<p align="center"><b>English</b> • <a href="README.pt-BR.md">Português (Brasil)</a></p>
+
 <div align="center">
 
 ![Node](https://img.shields.io/badge/node-%E2%89%A5%2022.18-339933?logo=node.js&logoColor=white&style=flat)
@@ -113,7 +115,7 @@ npm install -g https://github.com/samyraissa/foreman-agents/releases/latest/down
 foreman-agents serve
 ```
 
-If the plugin's dashboard is already running (`/foreman-agents start`), skip `serve`: teams show up there.
+If the plugin's dashboard is already running (`/foreman-agents start`), skip `serve`: teams show up there. `foreman-agents doctor` lists the agents and helper tools it finds, and how to get the ones that are missing.
 
 **2. In a second terminal, give the team a goal:**
 

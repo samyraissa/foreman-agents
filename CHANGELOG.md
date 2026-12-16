@@ -3,6 +3,25 @@
 All notable changes to foreman-agents. Entries before 0.2.0 are dated and come from foreman-vision, the project it is based on.
 The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
+## 0.4.1 - 2026-12-15
+
+### Added
+
+- `doctor` checks everything team mode needs: its npm packages, each agent CLI (installed, runs on this machine, signed in when the CLI can say so) and the optional graft, Headroom and rtk, each with how to get it. Each run prints which token savers it found.
+
+### Changed
+
+- Claude Code teammates edit files inside the project without asking (`--permission-mode acceptEdits`), like the other agents. Commands that need approval are still denied unless the project allows them.
+
+### Fixed
+
+- A run with missing agents names all of them at once, with how to install each, instead of only the first. Antigravity is also found in `~/.gemini/bin`, and Claude Code on Windows when it was installed with npm.
+- Team mode started from the plugin's folder, which has no npm packages, says so and how to get the `foreman-agents` command instead of failing with a module error.
+- OpenCode's version check has 20 seconds instead of 5, and a failure stops the run at its start. Before, a slow first start of OpenCode 2 could leave it without the team tools, with no warning.
+- A slow or stuck Headroom server no longer holds up the team: `team mcp` answered only after Headroom started, up to 60 seconds later. It now starts in the background, and outputs go out whole until it is ready or when a compression takes more than 10 seconds.
+- The code graph tools answer within 20 seconds while a large project is still being indexed, instead of outlasting the harness's tool timeout, and graft's advice to run `graft build`, which writes into the project, no longer reaches teammates.
+- A Hermes process that exits between two calls fails the turn at once instead of leaving it waiting for its 15-minute limit, and a turn refused because Hermes no longer has the session says so.
+
 ## 0.4.0 - 2026-12-15
 
 ### Security

@@ -67,7 +67,7 @@ This removes only foreman-agents's own hook entries from `settings.json`, after 
 | `node src/cli.ts simulate [x.jsonl ...] [--copies N] [--speed X] [--port N]` | Replays recorded hook sessions in a temporary sandbox, one floor per file and copy; with no file it replays `test/fixtures/*.jsonl`. |
 | `node src/cli.ts install` | Merges the hooks into Claude Code's `settings.json`. Idempotent; writes a `settings.json.fa-backup-<time>` first and stops without writing if the file is not valid JSON. |
 | `node src/cli.ts uninstall` | Removes only foreman-agents's hook entries. |
-| `node src/cli.ts doctor` | Reports jq, curl, the plugin, how many hook events are registered in `settings.json`, whether the answer hook is installed (or comes with the plugin), and the spool folder; warns when the plugin and those entries are both active. |
+| `node src/cli.ts doctor` | Reports jq, curl, the plugin, how many hook events are registered in `settings.json`, whether the answer hook is installed (or comes with the plugin), and the spool folder; warns when the plugin and those entries are both active. Then checks what team mode needs: its packages, each agent CLI (installed, runs here, signed in when the CLI can say so) and the optional graft, Headroom and rtk. |
 | `/foreman-agents start\|stop\|status\|url` | Plugin only: starts or stops the server in the background, or prints its state or URL. |
 | `bash bin/fa-server.sh start\|stop\|status\|url` | The same from a shell; the plugin also puts `fa-server.sh` on the Bash tool's `PATH`. |
 
@@ -152,11 +152,30 @@ npm run build       # builds the UI into web/dist
 
 The empty `"overrides": {}` in `package.json` is on purpose: Claude Code skips its automatic `npm install` for a plugin that defines `overrides`, and the dashboard and hooks the plugin runs need no npm packages. Without it, every plugin install or update downloads the dev dependencies. Only team mode needs the runtime packages, and it runs from the npm package or from a clone after `npm ci --omit=dev`; `src/cli.ts` loads it lazily, so the plugin works without them.
 
+### Branches
+
+```
+develop  ──PR──►  staging  ──PR──►  main
+daily work        intensive QA      released versions
+```
+
+| Branch | What runs there | To move on |
+|---|---|---|
+| `develop` | **CI**: types, tests on Windows, macOS and Linux, the npm package, high-severity advisories, `web/dist` | a pull request to `staging` |
+| `staging` | **QA**: CI again (without macOS), the tests 5 times on Windows, macOS (Apple silicon and Intel) and Linux with Node 24 and 26, every simulator scenario in Chrome, a real plugin install, every dependency advisory and signature. **CodeQL** looks for security flaws | a pull request to `main`, once **QA passed** is green |
+| `main` | **Release**: CI once more (without macOS), then the tag, the GitHub release and the npm package | |
+
+Contributions and fixes, urgent ones included, start on `develop`. The **Branch flow** check fails a pull request that skips a step. Merge with "Create a merge commit": a squash would leave the branches with different histories.
+
+GitHub enforces this once the three files in [`.github/rulesets`](../.github/rulesets) are imported, under Settings > Rules > Rulesets > New ruleset > Import a ruleset. They block force pushes and deletion on all three branches, and direct pushes to `staging` and `main`.
+
+GitHub sometimes has no free macOS runner and cancels the job after 15 minutes. The **Retry** workflow runs a CI or QA job again when it never got a runner, up to 5 times; a job that started and failed is never repeated. It works from the version on `main`.
+
 ### Releasing
 
 1. On `develop`, run `npm version <new version> --no-git-tag-version`, set the same version in `.claude-plugin/plugin.json`, and add a `## <new version> - <date>` section to `CHANGELOG.md`. `npm test` fails when these disagree.
 2. Run `npm run build`, since `web/dist` is stamped with the lockfile too, then commit and push.
-3. Merge `develop` into `main`. The Release workflow runs the CI checks, then creates the tag and the GitHub release from that changelog section, with the npm package attached as `foreman-agents.tgz`. A push to `main` that keeps the version publishes nothing.
+3. Merge `develop` into `staging`, wait for **QA passed**, then merge `staging` into `main`. The Release workflow runs the CI checks, then creates the tag and the GitHub release from that changelog section, with the npm package attached as `foreman-agents.tgz`. A push to `main` that keeps the version publishes nothing.
 
 `npm run pack:npm` builds that package in `target/`: Node does not run TypeScript from `node_modules`, so it holds compiled JavaScript. `package.json` stays `private` so that the sources are never published by mistake.
 

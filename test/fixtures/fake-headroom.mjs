@@ -7,6 +7,7 @@ const store = new Map();
 const server = new McpServer({ name: 'headroom', version: '1' });
 const reply = value => ({ content: [{ type: 'text', text: JSON.stringify(value) }] });
 server.registerTool('headroom_compress', { inputSchema: { content: z.string() } }, ({ content }) => {
+  if (content.includes('STUCK')) return new Promise(() => {});
   const hash = `h${store.size + 1}`;
   store.set(hash, content);
   if (content.includes('NOHASH')) return reply({ compressed: 'x' });

@@ -1,0 +1,25 @@
+name: Flow
+
+# develop > staging > main: a pull request may only move code one step along that path.
+on:
+  pull_request:
+    branches: [staging, main]
+    types: [opened, synchronize, reopened, edited]
+
+permissions: {}
+
+jobs:
+  flow:
+    name: Branch flow
+    runs-on: ubuntu-latest
+    timeout-minutes: 2
+    steps:
+      - name: Check where the pull request comes from
+        env:
+          STEP: ${{ github.event.pull_request.head.repo.full_name }}:${{ github.head_ref }} > ${{ github.base_ref }}
+          REPO: ${{ github.repository }}
+        run: |
+          case "$STEP" in
+            "$REPO:develop > staging" | "$REPO:staging > main") echo "ok: $STEP" ;;
+            *) echo "::error::$STEP is not allowed. Open it against develop; develop goes to staging, and staging to main."; exit 1 ;;
+          esac

@@ -1,8 +1,11 @@
 import assert from 'node:assert/strict';
+import { spawn } from 'node:child_process';
+import { copyFileSync, mkdtempSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
 import { test } from 'node:test';
 import type { Harness } from '../shared/team.ts';
-import { spawn } from 'node:child_process';
-import { claudeArgs, codexArgs, collect, noteLine, settleTurn } from '../src/team/harness.ts';
+import { claudeArgs, codexArgs, collect, createHarnessRunner, noteLine, settleTurn } from '../src/team/harness.ts';
 
 const clean = (text: string) => text.replaceAll('secret-token', '[redacted]').trim();
 
@@ -87,7 +90,7 @@ test('each harness gets the routed model arguments, its MCP connection and its r
   assert.deepEqual(codex.slice(-2), ['th-1', '-']);
   assert.equal(codexArgs({ ...base, member: 'codex' }, []).includes('resume'), false);
   const claude = claudeArgs({ ...base, member: 'claude', session: 's-1' }, ['--model', 'opus']);
-  assert.deepEqual(claude.slice(0, 9), ['--print', '--output-format', 'stream-json', '--verbose', '--permission-mode', 'default', '--model', 'opus', '--mcp-config']);
+  assert.deepEqual(claude.slice(0, 9), ['--print', '--output-format', 'stream-json', '--verbose', '--permission-mode', 'acceptEdits', '--model', 'opus', '--mcp-config']);
   assert.deepEqual(claude.slice(-4), ['--allowedTools', 'mcp__foreman_team__*', '--resume', 's-1']);
   assert.doesNotMatch(claude.join(' '), /secret-token/);
 });
@@ -120,4 +123,43 @@ test('an Antigravity turn returns its conversation, answer and whole-turn usage,
   ])();
   assert.deepEqual(result, { session: 'c1', output: 'Done', usage: { input: 1500, cached: 600, cacheWrite: 0, output: 30 } });
   assert.throws(turn('antigravity', [{ event: 'result', result: { status: 'ERROR', error: 'Quota secret-token' } }]), /Quota \[redacted\]/);
+});
+
+// Node under the agent's name runs the project's file called `run`, the first argument Foreman gives OpenCode.
+test('the runner starts the agent found on PATH in the project, with its prompt, MCP connection and own configuration', async t => {
+  const dir = mkdtempSync(join(tmpdir(), 'fa-runner-'));
+  const env = { PATH: process.env.PATH, OPENCODE_CONFIG_CONTENT: process.env.OPENCODE_CONFIG_CONTENT };
+  t.after(() => {
+    for (const [key, value] of Object.entries(env)) if (value === undefined) delete process.env[key]; else process.env[key] = value;
+    rmSync(dir, { recursive: true, force: true, maxRetries: 10, retryDelay: 100 });
+  });
+  if (process.platform === 'win32') copyFileSync(process.execPath, join(dir, 'opencode.exe'));
+  else symlinkSync(process.execPath, join(dir, 'opencode'));
+  writeFileSync(join(dir, 'run'), `
+    const seen = { args: process.argv.slice(2), prompt: require('node:fs').readFileSync(0, 'utf8'), managed: process.env.FA_TEAM_MANAGED, config: JSON.parse(process.env.OPENCODE_CONFIG_CONTENT) };
+    console.log(JSON.stringify({ type: 'text', sessionID: 'ses_1', part: { text: JSON.stringify(seen) } }));
+  `);
+  process.env.PATH = dir;
+  process.env.OPENCODE_CONFIG_CONTENT = JSON.stringify({ theme: 'mine', mcp: { other: { type: 'local' } } });
+  const run = createHarnessRunner(['opencode']);
+  const request = { member: 'opencode', cwd: dir, session: 'ses_0', prompt: 'do it', url: 'http://127.0.0.1:1/mcp', token: 'secret-token', model: ['--model', 'a/b'] } as const;
+  const { session, output } = await run({ ...request, model: [...request.model], signal: new AbortController().signal });
+  assert.equal(session, 'ses_0');
+  const { config, ...seen } = JSON.parse(output);
+  assert.deepEqual(seen, { args: ['--format', 'json', '--dir', dir, '--model', 'a/b', '--session', 'ses_0'], prompt: 'do it', managed: '1' });
+  assert.equal(config.theme, 'mine');
+  assert.deepEqual(config.mcp.other, { type: 'local' });
+  assert.deepEqual(config.mcp.foreman_team, {
+    type: 'remote', url: request.url, oauth: false, headers: { Authorization: 'Bearer [redacted]' }, enabled: true,
+  });
+  await assert.rejects(run({ ...request, model: [], signal: AbortSignal.abort() }), /Team run cancelled/);
+  assert.throws(() => createHarnessRunner(['opencode', 'hermes']), /- hermes: /);
+});
+
+test('an OpenCode that does not run here stops the team at its start, since its version decides the MCP format', t => {
+  const dir = mkdtempSync(join(tmpdir(), 'fa-runner-')), path = process.env.PATH;
+  t.after(() => { process.env.PATH = path; rmSync(dir, { recursive: true, force: true }); });
+  writeFileSync(join(dir, process.platform === 'win32' ? 'opencode.exe' : 'opencode'), '#!/bin/sh\nexit 3\n', { mode: 0o755 });
+  process.env.PATH = dir;
+  assert.throws(() => createHarnessRunner(['opencode']), /^Error: opencode does not run: ./);
 });

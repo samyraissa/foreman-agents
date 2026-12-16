@@ -28,9 +28,11 @@ function answer(method: unknown, params: Message): { result: Message } | { error
 }
 
 /** A minimal ACP client over the agent's stdio: JSON-RPC calls, the agent's text, and its client requests. */
-class AcpClient {
+export class AcpClient {
   text = '';
   private next = 0;
+  /** Why the agent is gone, once it is: later calls fail with it instead of waiting for an answer that cannot come. */
+  private gone?: Error;
   private readonly pending = new Map<number, Pending>();
   private readonly child: ChildProcessWithoutNullStreams;
 
@@ -47,6 +49,7 @@ class AcpClient {
   call(method: string, params: Message) {
     const id = ++this.next;
     return new Promise<Message>((resolve, reject) => {
+      if (this.gone) return reject(this.gone);
       this.pending.set(id, { resolve, reject });
       this.write({ id, method, params });
     });
@@ -87,6 +90,7 @@ class AcpClient {
   }
 
   private failAll(error: Error) {
+    this.gone ??= error;
     for (const pending of this.pending.values()) pending.reject(error);
     this.pending.clear();
   }
@@ -124,7 +128,8 @@ export async function hermesTurn(command: string[], turn: TeamTurn, model: strin
     await acp.call('session/set_mode', { sessionId: session, modeId: 'accept_edits' });
     acp.text = '';                                                    // session/load replays the history as agent text
     const reply = await acp.call('session/prompt', { sessionId: session, prompt: [{ type: 'text', text: turn.prompt }] });
-    if (reply.stopReason === 'refusal') throw new Error('Hermes refused the turn');
+    // Loading a session Hermes no longer has succeeds with an empty result; only the prompt is refused.
+    if (reply.stopReason === 'refusal') throw new Error(`Hermes refused the turn${turn.session ? `, or no longer has session ${turn.session}` : ''}`);
     const usage = hermesUsage(reply.usage);
     const current = wanted ?? record(opened.models).currentModelId;
     return { session, text: acp.text.trim(), ...(usage && { usage }), ...(typeof current === 'string' && { model: current }) };

@@ -1,33 +1,26 @@
 import { execFile, type ChildProcess } from 'node:child_process';
 import { createHash } from 'node:crypto';
-import { existsSync, realpathSync, statSync } from 'node:fs';
+import { realpathSync } from 'node:fs';
 import { once } from 'node:events';
-import { delimiter, join } from 'node:path';
+import { join } from 'node:path';
+import { setTimeout } from 'node:timers/promises';
 import { projectPaths } from './paths.ts';
 
 const ANSWER_LIMIT = 6000;
 const TRUNCATED = '… (truncated)';
+// A large project takes graft over a minute, longer than harnesses wait for a tool.
+const INDEX_WAIT_MS = 20_000;
 // graft otherwise leaves a telemetry id in the project's graft/ and edits its .gitignore, even with the index elsewhere.
 const CLEAN = { DO_NOT_TRACK: '1', GRAFT_NO_GITIGNORE: '1' };
-
-/**
- * The graft CLI, run without a shell so a teammate's query is never parsed by one: npm's global script on Windows
- * (where graft is a .cmd shim), or the executable it links to elsewhere. undefined turns the code graph off.
- */
-export function graftCommand(path = process.env.PATH ?? ''): string[] | undefined {
-  for (const dir of path.split(delimiter).filter(Boolean).map(dir => dir.replace(/^"|"$/g, ''))) {
-    const script = join(dir, 'node_modules', '@nanonets', 'graft', 'dist', 'bin', 'graft.js');
-    if (existsSync(script)) return [process.execPath, script];
-    const binary = join(dir, 'graft');
-    if (process.platform !== 'win32' && existsSync(binary) && statSync(binary).isFile()) return [binary];
-  }
-}
 
 /** graft starts each answer with a savings line addressed to whoever reads it; teammates get only the answer. */
 function answer(stdout: string) {
   const text = stdout.split('\n').filter(line => !line.startsWith('[graft]')).join('\n').trim();
   return text.length > ANSWER_LIMIT ? text.slice(0, ANSWER_LIMIT - TRUNCATED.length) + TRUNCATED : text;
 }
+
+/** graft's own error, without its advice to run graft build: that would write an index into the project. */
+const failure = (stderr: string) => stderr.trim().replace(/,? or run graft build$/, '');
 
 /**
  * One code graph per project, shared by every teammate: symbols, call edges and file APIs from graft, built once per
@@ -37,19 +30,21 @@ export class CodeGraph {
   readonly dir: string;
   private readonly command: string[];
   private readonly cwd: string;
+  private readonly waitMs: number;
   private built?: Promise<void>;
   private readonly running = new Set<ChildProcess>();
 
-  private constructor(command: string[], dir: string, cwd: string) {
+  private constructor(command: string[], dir: string, cwd: string, waitMs: number) {
     this.command = command;
     this.dir = dir;
     this.cwd = cwd;
+    this.waitMs = waitMs;
   }
 
-  static open(spoolDir: string, cwd: string, command: string[] | undefined) {
+  static open(spoolDir: string, cwd: string, command: string[] | undefined, waitMs = INDEX_WAIT_MS) {
     if (!command) return;
     const project = createHash('sha256').update(realpathSync(cwd)).digest('hex').slice(0, 16);
-    return new CodeGraph(command, join(spoolDir, 'code-graph', project), cwd);
+    return new CodeGraph(command, join(spoolDir, 'code-graph', project), cwd, waitMs);
   }
 
   build() {
@@ -75,7 +70,8 @@ export class CodeGraph {
 
   private async query(args: string[]) {
     // A failed build still leaves graft able to answer from whatever it indexed; the query reports its own error.
-    await this.build().catch(() => {});
+    const indexed = await Promise.race([this.build().then(() => true, () => true), setTimeout(this.waitMs, false, { ref: false })]);
+    if (!indexed) throw new Error('The project is still being indexed. Read the files you need for now and use the code graph later.');
     return this.graft(args, 60_000);
   }
 
@@ -92,7 +88,7 @@ export class CodeGraph {
     const [file, ...prefix] = this.command;
     return new Promise<string>((resolve, reject) => {
       const child = execFile(file!, [...prefix, '--dir', this.dir, ...args], { cwd: this.cwd, env: { ...process.env, ...CLEAN }, timeout, windowsHide: true, maxBuffer: 8 << 20 },
-        (error, stdout, stderr) => error ? reject(new Error(stderr.trim() || error.message, { cause: error })) : resolve(answer(stdout)));
+        (error, stdout, stderr) => error ? reject(new Error(failure(stderr) || error.message, { cause: error })) : resolve(answer(stdout)));
       this.running.add(child);
       child.once('close', () => this.running.delete(child));
     });
