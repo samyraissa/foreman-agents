@@ -2,6 +2,8 @@
 
 <h3 align="center">Watch your coding agents work in a live pixel-art office</h3>
 
+<p align="center"><b>English</b> • <a href="README.pt-BR.md">Português (Brasil)</a></p>
+
 <div align="center">
 
 ![Node](https://img.shields.io/badge/node-%E2%89%A5%2022.18-339933?logo=node.js&logoColor=white&style=flat)
