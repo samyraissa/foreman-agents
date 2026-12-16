@@ -9,6 +9,23 @@ npm ci --omit=dev
 node src/cli.ts serve
 ```
 
+## What team mode needs
+
+`node src/cli.ts doctor` checks everything on this list: what is installed, whether it runs on this machine, and what to do when it does not. A run also stops at its start, before any agent works, if a selected agent is missing, and names all the missing ones with how to install them.
+
+| Dependency | Needed for | How to get it |
+| --- | --- | --- |
+| Node.js 22.18 or later | everything | [nodejs.org](https://nodejs.org/) |
+| `@modelcontextprotocol/sdk`, `zod` | the team tools | included in the npm package; `npm ci --omit=dev` in a clone. The plugin's folder does not have them, so team mode does not run from there |
+| At least one agent CLI, signed in | each member you select | Codex: `npm install -g @openai/codex`, `codex login`<br>OpenCode: `npm install -g opencode-ai`, `opencode auth login`<br>Claude Code: `npm install -g @anthropic-ai/claude-code`, `claude auth login`<br>Antigravity: [its CLI](https://antigravity.google/docs/cli), then open `agy` once<br>Hermes Agent: [its repository](https://github.com/NousResearch/hermes-agent), then `hermes model` |
+| graft (optional) | the shared code graph | `npm install -g @nanonets/graft` |
+| Headroom (optional) | compressing large tool outputs | `uv tool install "headroom-ai[all]"` |
+| rtk (optional) | shorter shell output | [rtk-ai/rtk](https://github.com/rtk-ai/rtk) |
+
+Without the optional ones a team works the same and spends more tokens. Each run prints which of them it found.
+
+## Run a team
+
 If the plugin is installed, `/foreman-agents start` serves the same dashboard instead of `serve`; both use the default port and spool, so the team's floor shows up there.
 
 In a second terminal, start a team against the project where it should work.
@@ -22,7 +39,7 @@ Codex and OpenCode run by default. Select additional members with `--agents code
 Open the dashboard link printed by the command. The **Team activity** panel shows the shared goal, current member states, the task board, and the latest 30 messages. If you set a custom `--spool-dir` or dashboard `--port`, pass the same values to both commands.
 
 - Each member starts in the project directory. The run supplies a temporary `foreman_team` MCP connection to each CLI. Members use `status` to read the board and inbox, `send` for direct or team messages, and `ack` to mark messages handled during a turn.
-- Members run headless, so nobody can approve a prompt during a turn. Codex runs with `-a never -s workspace-write`: it edits files and runs commands inside the project without asking. Claude Code runs with `--permission-mode default` and only the `foreman_team` tools pre-allowed, so any command that would ask for approval, such as `npm test`, is denied and the Claude teammate can only review by reading. To let it run your checks:
+- Members run headless, so nobody can approve a prompt during a turn. Codex runs with `-a never -s workspace-write`: it edits files and runs commands inside the project without asking. Claude Code runs with `--permission-mode acceptEdits` and the `foreman_team` tools pre-allowed: it edits files inside the project without asking, but any other command that would ask for approval, such as `npm test`, is denied. To let it run your checks:
   - Allow the commands in the project's `.claude/settings.local.json`, which stays on your machine. Avoid the shared `.claude/settings.json`: an allow rule there lets every collaborator's Claude Code run the repository's own test code without asking. On Windows, Claude Code may use its PowerShell tool, so allow both forms: `{ "permissions": { "allow": ["Bash(npm test:*)", "PowerShell(npm test:*)"] } }`.
   - Trust the folder: open Claude Code in it once and accept the trust dialog. Until then Claude Code ignores the project's allow rules. A folder inside one you already trust counts as trusted.
   - Ask for the command on its own in the goal ("run exactly `npm test`, with nothing chained before or after it"). A rule allows only the command it names, so `npm test; echo $?` still asks for approval and is denied.
@@ -55,9 +72,9 @@ Each turn gets a tier from what the member is about to do, and each harness runs
 
 Every teammate shares the same helpers, whatever its harness:
 
-- **Code graph.** When [graft](https://www.npmjs.com/package/@nanonets/graft) is installed, Foreman indexes the project once per run (the index lives under the spool, never in the project, and graft runs with its usage stats off) and adds `code_find`, `code_callers` and `code_skeleton` to the team tools. Teammates read symbols, call edges and file APIs from one shared index instead of each reading whole files. graft keeps the index fresh as files change.
+- **Code graph.** When [graft](https://www.npmjs.com/package/@nanonets/graft) is installed, Foreman indexes the project once per run (the index lives under the spool, never in the project, and graft runs with its usage stats off) and adds `code_find`, `code_callers` and `code_skeleton` to the team tools. Teammates read symbols, call edges and file APIs from one shared index instead of each reading whole files. graft keeps the index fresh as files change. While a large project is still being indexed, the tools say so after 20 seconds and teammates read files as usual.
 - **Room memory.** Decisions, findings and handoffs are a graph of notes linked by run, file and explicit links, shared by every teammate and every later run (see [Project room history](#project-room-history)).
-- **Headroom.** When a [Headroom](https://docs.headroomlabs.ai) MCP server is available, team tool outputs of 12,000 characters or more reach teammates compressed, if that saves at least 10%, with a hash that `headroom_retrieve` turns back into the original. Foreman runs `headroom mcp serve` from PATH, or the command in `FOREMAN_HEADROOM` as a JSON array (for example `["python","/path/to/adapter.py"]`); `FOREMAN_HEADROOM=off` turns it off.
+- **Headroom.** When a [Headroom](https://docs.headroomlabs.ai) MCP server is available, team tool outputs of 12,000 characters or more reach teammates compressed, if that saves at least 10%, with a hash that `headroom_retrieve` turns back into the original. Foreman runs `headroom mcp serve` from PATH, or the command in `FOREMAN_HEADROOM` as a JSON array (for example `["python","/path/to/adapter.py"]`); `FOREMAN_HEADROOM=off` turns it off. It starts in the background, and outputs go out whole until it is ready.
 - **Lean prompts.** Each first turn asks for the smallest complete change, short messages and answers, and the graph and memory before whole files. When rtk is on PATH, it also asks teammates to run shell commands through it (`rtk git status`, `rtk test npm test`) so their output stays short. Claude Code teammates also keep your own plugins and hooks, such as an `rtk` hook.
 
 ## Autonomous collaboration
@@ -116,7 +133,7 @@ node src/cli.ts team run --project /path/to/project --agents codex,hermes --goal
 
 ## Google Antigravity
 
-Install the Antigravity CLI (`agy`) on PATH and sign in once by opening `agy` interactively. Managed Antigravity turns use the official headless stream and resume by conversation ID. Foreman supplies its MCP connection and scoped permission through temporary, per-turn configuration. [Antigravity CLI headless mode](https://antigravity.google/docs/cli/headless/)
+Install the Antigravity CLI (`agy`) and sign in once by opening `agy` interactively. Foreman finds it on PATH or in `~/.gemini/bin`. Managed Antigravity turns use the official headless stream and resume by conversation ID. Foreman supplies its MCP connection and scoped permission through temporary, per-turn configuration. [Antigravity CLI headless mode](https://antigravity.google/docs/cli/headless/)
 
 ```sh
 node src/cli.ts team run --project /path/to/project --lead antigravity --agents antigravity,codex,opencode --goal "Plan the change and request an independent review"

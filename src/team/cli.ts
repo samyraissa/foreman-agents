@@ -5,11 +5,12 @@ import { flag, num, type Config } from '../config.ts';
 import { createHarnessRunner } from './harness.ts';
 import { memberServer, memorySearchInput } from './mcp.ts';
 import { RoomMemory } from './memory.ts';
-import { CodeGraph, graftCommand } from './codegraph.ts';
-import { efficiencyGuide, rtkInstalled } from './efficiency.ts';
-import { Headroom, headroomCommand } from './headroom.ts';
+import { CodeGraph } from './codegraph.ts';
+import { efficiencyGuide } from './efficiency.ts';
+import { Headroom } from './headroom.ts';
 import { ModelRouter, parseTierModels, routeReason } from './router.ts';
 import { runTeam } from './run.ts';
+import { graftCommand, headroomCommand, rtkInstalled } from './tools.ts';
 import { addUsage, usageText } from './usage.ts';
 import type { TeamWorkspace } from './workspace.ts';
 import type { MemberRoute, TeamMember, TeamTask, TokenUsage } from '../../shared/team.ts';
@@ -161,12 +162,23 @@ export function reportRun(result: TeamOutcome, interactive: boolean, aborted: bo
   if (!result.ok) process.exitCode = aborted ? 130 : 1;
 }
 
+/** "Token savings: code graph, rtk · off: Headroom (…)": a run says at its start what it has, not only the docs. */
+function helpersSummary(helpers: Record<string, boolean>) {
+  const names = (on: boolean) => Object.keys(helpers).filter(name => helpers[name] === on).join(', ');
+  return `Token savings: ${names(true) || 'none'}${names(false) && ` · off: ${names(false)} (the doctor command says how to add them)`}`;
+}
+
 /** What every teammate shares to spend fewer tokens: the code graph, Headroom and the efficiency guide, closed together. */
-export async function teamHelpers(spoolDir: string, cwd: string, commands = { graft: graftCommand(), headroom: headroomCommand(), rtk: rtkInstalled() }) {
+export function teamHelpers(spoolDir: string, cwd: string, commands = { graft: graftCommand(), headroom: headroomCommand(), rtk: rtkInstalled() }) {
   const graph = CodeGraph.open(spoolDir, cwd, commands.graft);
-  const headroom = await Headroom.start(commands.headroom);
-  const close = async () => { await graph?.close(); await headroom?.close(); };
-  return { graph, headroom, guide: efficiencyGuide(commands.rtk), close };
+  const headroom = Headroom.start(commands.headroom);
+  let closing = false;
+  headroom?.ready.then(ready => {
+    if (!ready && !closing) console.error('Headroom did not start, so large outputs are not compressed. Run the doctor command to see why.');
+  });
+  const close = async () => { closing = true; await graph?.close(); await headroom?.close(); };
+  const summary = helpersSummary({ 'code graph': Boolean(graph), Headroom: Boolean(headroom), rtk: commands.rtk });
+  return { graph, headroom, guide: efficiencyGuide(commands.rtk), summary, close };
 }
 
 /** Runs the team; harnesses start through runners, which tests replace with fakes. */
@@ -176,13 +188,13 @@ export async function runCommand(config: Config, cwd: string, interactive: boole
   const controller = new AbortController();
   const cancel = () => controller.abort();
   process.on('SIGINT', cancel).on('SIGTERM', cancel);
-  const { graph, headroom, guide, close } = await teamHelpers(config.spoolDir, cwd);
+  const { graph, headroom, guide, summary, close } = teamHelpers(config.spoolDir, cwd);
   try {
     const result = await runTeam({
       cwd, goal, members, lead, squad: true, maxTurns, spoolDir: config.spoolDir, signal: controller.signal, run, router,
       graph, headroom, guide,
       external: interactive ? stdioLead(lead!, cancel) : undefined,
-      onStart: sid => (interactive ? console.error : console.log)(`Team ${sid}\nDashboard: http://127.0.0.1:${config.port}/?session=${sid}`),
+      onStart: sid => (interactive ? console.error : console.log)(`Team ${sid}\nDashboard: http://127.0.0.1:${config.port}/?session=${sid}\n${summary}`),
     });
     reportRun(result, interactive, controller.signal.aborted);
   } finally {

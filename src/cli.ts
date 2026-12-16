@@ -26,6 +26,8 @@ try {
       await simulate(cfg, rest);
       break;
     case 'team': {
+      const { PACKAGES_MISSING, packagesInstalled } = await import('./team/tools.ts');
+      if (!packagesInstalled()) throw new Error(PACKAGES_MISSING);
       const { teamCommand } = await import('./team/cli.ts');
       await teamCommand(cfg, rest);
       break;
@@ -43,6 +45,7 @@ try {
       break;
     case 'doctor':
       console.log(doctor(cfg));
+      console.log(`\nteam mode:\n${(await import('./team/tools.ts')).teamReport().join('\n')}`);
       break;
     default:
       console.error('usage: foreman-agents (in a clone: node src/cli.ts) serve [--port N] | team run --goal "…" | team mcp --lead claude | team history [--project PATH] | simulate [x.jsonl] [--copies N] [--speed X] [--scenario pixel|hybrid|done|fire|ask|team] | install | uninstall | doctor');

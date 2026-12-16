@@ -4,7 +4,8 @@ on:
   push:
     branches: [develop]
   pull_request:
-  workflow_call: # release.yml runs the same checks before it publishes
+    branches: [develop, main] # one to staging is the commit that develop's push already tested
+  workflow_call: # qa.yml, and release.yml before it publishes
 
 permissions:
   contents: read
@@ -17,7 +18,8 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        os: [windows-latest, macos-latest, ubuntu-latest]
+        # macOS runners are scarce, the arm64 ones most: develop tests the package on Intel, then QA repeats the tests on both
+        os: ${{ fromJSON((github.base_ref || github.ref_name) == 'develop' && '["windows-latest", "macos-26-intel", "ubuntu-latest"]' || '["windows-latest", "ubuntu-latest"]') }}
         node: [24]
         include:
           - os: ubuntu-latest

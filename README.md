@@ -113,7 +113,7 @@ npm install -g https://github.com/samyraissa/foreman-agents/releases/latest/down
 foreman-agents serve
 ```
 
-If the plugin's dashboard is already running (`/foreman-agents start`), skip `serve`: teams show up there.
+If the plugin's dashboard is already running (`/foreman-agents start`), skip `serve`: teams show up there. `foreman-agents doctor` lists the agents and helper tools it finds, and how to get the ones that are missing.
 
 **2. In a second terminal, give the team a goal:**
 

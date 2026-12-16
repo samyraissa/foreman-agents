@@ -12,11 +12,13 @@ const ask = (id, method, params) => new Promise(resolve => { waiting.set(id, res
 const handlers = {
   initialize: () => ({ protocolVersion: 1 }),
   'session/new': () => ({ sessionId: 'h1', models: { currentModelId: 'openrouter:default-x', availableModels: [] } }),
-  'session/load': ({ sessionId }) => { chunk(sessionId, 'OLD HISTORY'); return {}; },
+  // A session Hermes no longer has loads as an empty result; only its prompt is refused.
+  'session/load': ({ sessionId }) => { if (sessionId !== 'gone') chunk(sessionId, 'OLD HISTORY'); return {}; },
   'session/set_model': () => ({}),
   'session/set_mode': () => ({}),
   'session/prompt': async ({ sessionId, prompt }) => {
     const text = prompt[0].text;
+    if (sessionId === 'gone' || text === 'REFUSE') return { stopReason: 'refusal' };
     if (text === 'CRASH') { process.stderr.write('boom from hermes'); process.exit(1); }
     if (text === 'SILENT') process.exit(1);
     if (text === 'PLAIN') throw { code: -32000, message: 'Plain failure' };

@@ -1,11 +1,10 @@
-import { spawn, spawnSync, type ChildProcessWithoutNullStreams } from 'node:child_process';
-import { accessSync, constants, statSync } from 'node:fs';
-import { delimiter, join } from 'node:path';
+import { spawn, type ChildProcessWithoutNullStreams } from 'node:child_process';
 import { createInterface } from 'node:readline';
 import type { Harness } from '../../shared/team.ts';
 import type { TeamResult, TeamTurn } from './run.ts';
 import { antigravityResult, prepareAntigravity } from './antigravity.ts';
 import { hermesTurn } from './hermes.ts';
+import { agentBinaries, probe } from './tools.ts';
 import type { TurnUsage } from './router.ts';
 import { addUsage, antigravityUsage, claudeUsage, codexUsage, openCodeUsage } from './usage.ts';
 
@@ -13,33 +12,6 @@ const TOKEN = 'FOREMAN_TEAM_TOKEN';
 const MCP = 'foreman_team';
 const TIMEOUT_MS = 15 * 60_000;
 const OUTPUT_LIMIT = 3000;
-
-function available(path: string) {
-  try { accessSync(path, constants.X_OK); return statSync(path).isFile(); } catch { return false; }
-}
-
-function windowsCandidates(dir: string, member: Harness) {
-  if (member === 'antigravity') return [join(dir, 'agy.exe')];
-  const direct = join(dir, member + '.exe');
-  if (member === 'claude' || member === 'hermes') return [direct];
-  const modules = join(dir, 'node_modules');
-  if (member === 'opencode') return [direct, join(modules, 'opencode-ai', 'bin', 'opencode.exe')];
-  const arch = process.arch === 'arm64' ? 'arm64' : 'x64';
-  const target = arch === 'arm64' ? 'aarch64' : 'x86_64';
-  const entry = ['@openai', 'codex-win32-' + arch, 'vendor', target + '-pc-windows-msvc', 'bin', 'codex.exe'];
-  return [direct, join(modules, '@openai', 'codex', 'node_modules', ...entry), join(modules, ...entry)];
-}
-
-function executable(member: Harness) {
-  const paths = (process.env.PATH ?? '').split(delimiter).filter(Boolean);
-  for (const dir of paths) {
-    const path = dir.replace(/^"|"$/g, '');
-    const candidates = process.platform === 'win32' ? windowsCandidates(path, member) : [join(path, member === 'antigravity' ? 'agy' : member)];
-    const binary = candidates.find(available);
-    if (binary) return binary;
-  }
-  throw new Error(member === 'antigravity' ? 'Antigravity CLI executable agy not found on PATH' : `${member} executable not found on PATH`);
-}
 
 export function codexArgs(turn: TeamTurn, model: string[]) {
   const args = [
@@ -65,7 +37,7 @@ export function claudeArgs(turn: TeamTurn, model: string[]) {
   const remote = { type: 'http', url: turn.url, headers: { Authorization: 'Bearer ${FOREMAN_TEAM_TOKEN}' } };
   const config = JSON.stringify({ mcpServers: { [MCP]: remote } });
   return [
-    '--print', '--output-format', 'stream-json', '--verbose', '--permission-mode', 'default', ...model,
+    '--print', '--output-format', 'stream-json', '--verbose', '--permission-mode', 'acceptEdits', ...model,
     '--mcp-config', config, '--allowedTools', `mcp__${MCP}__*`,
     ...(turn.session ? ['--resume', turn.session] : []),
   ];
@@ -222,11 +194,17 @@ async function execute(binary: string, turn: TeamTurn, model: string[], openCode
   }
 }
 
+/** OpenCode 2 reads MCP servers from another key: a guess here would leave it without the team tools, so a failure stops the run. */
+function openCodeMajor(binary: string) {
+  const { ok, text } = probe([binary, '--version']);
+  if (!ok) throw new Error(`opencode does not run: ${text}`);
+  return Number.parseInt(text, 10);
+}
+
 /** Each turn carries the model arguments the router picked for it (turn.model). */
 export function createHarnessRunner(members: Harness[]) {
-  const binaries = new Map(members.map(member => [member, executable(member)]));
+  const binaries = agentBinaries(members);
   const opencode = binaries.get('opencode');
-  const version = opencode ? spawnSync(opencode, ['--version'], { encoding: 'utf8', timeout: 5000, windowsHide: true }).stdout : '';
-  const openCodeV2 = Number.parseInt(version?.trim() ?? '', 10) >= 2;
+  const openCodeV2 = opencode !== undefined && openCodeMajor(opencode) >= 2;
   return (turn: TeamTurn) => execute(binaries.get(turn.member)!, turn, turn.model ?? [], openCodeV2);
 }
